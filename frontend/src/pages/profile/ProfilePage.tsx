@@ -6,6 +6,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { User, Lock, Save } from 'lucide-react'
 import api from '@/lib/api'
+import Button from '@/components/Button/Button'
+import TextField from '@/components/TextField/TextField'
 import { useAuthStore } from '@/store/authStore'
 import styles from './ProfilePage.module.css'
 
@@ -122,26 +124,12 @@ export default function ProfilePage() {
       {activeTab === 'info' && (
         <form className={styles.form} onSubmit={handleProfile((d) => updateProfile.mutate(d))}>
           <div className={styles.row}>
-            <div className={styles.field}>
-              <label>Nombre</label>
-              <input {...regProfile('nombre')} />
-              {errProfile.nombre && <span className={styles.err}>{errProfile.nombre.message}</span>}
-            </div>
-            <div className={styles.field}>
-              <label>Apellido</label>
-              <input {...regProfile('apellido')} />
-              {errProfile.apellido && <span className={styles.err}>{errProfile.apellido.message}</span>}
-            </div>
+            <TextField label="Nombre" error={errProfile.nombre?.message} {...regProfile('nombre')} />
+            <TextField label="Apellido" error={errProfile.apellido?.message} {...regProfile('apellido')} />
           </div>
           <div className={styles.row}>
-            <div className={styles.field}>
-              <label>Teléfono</label>
-              <input {...regProfile('telefono')} placeholder="Opcional" />
-            </div>
-            <div className={styles.field}>
-              <label>Cargo</label>
-              <input {...regProfile('cargo')} placeholder="Opcional" />
-            </div>
+            <TextField label="Teléfono" placeholder="Opcional" {...regProfile('telefono')} />
+            <TextField label="Cargo" placeholder="Opcional" {...regProfile('cargo')} />
           </div>
           <div className={styles.fieldReadonly}>
             <label>Correo electrónico</label>
@@ -151,37 +139,36 @@ export default function ProfilePage() {
             <label>DNI</label>
             <span>{user?.dni ?? '—'}</span>
           </div>
-          <button type="submit" className={styles.btn} disabled={updateProfile.isPending}>
-            <Save size={16} />
+          <Button type="submit" icon={<Save size={16} />} loading={updateProfile.isPending}>
             {updateProfile.isPending ? 'Guardando…' : 'Guardar cambios'}
-          </button>
+          </Button>
         </form>
       )}
 
       {/* Tab: change password */}
       {activeTab === 'password' && (
         <form className={styles.form} onSubmit={handlePwd((d) => updatePassword.mutate(d))}>
-          <div className={styles.field}>
-            <label>Contraseña actual</label>
-            <input type="password" {...regPwd('current_password')} />
-            {errPwd.current_password && <span className={styles.err}>{errPwd.current_password.message}</span>}
-          </div>
-          <div className={styles.field}>
-            <label>Nueva contraseña</label>
-            <input type="password" {...regPwd('password')} />
-            {errPwd.password && <span className={styles.err}>{errPwd.password.message}</span>}
-          </div>
-          <div className={styles.field}>
-            <label>Confirmar nueva contraseña</label>
-            <input type="password" {...regPwd('password_confirmation')} />
-            {errPwd.password_confirmation && (
-              <span className={styles.err}>{errPwd.password_confirmation.message}</span>
-            )}
-          </div>
-          <button type="submit" className={styles.btn} disabled={updatePassword.isPending}>
-            <Lock size={16} />
+          <TextField
+            label="Contraseña actual"
+            type="password"
+            error={errPwd.current_password?.message}
+            {...regPwd('current_password')}
+          />
+          <TextField
+            label="Nueva contraseña"
+            type="password"
+            error={errPwd.password?.message}
+            {...regPwd('password')}
+          />
+          <TextField
+            label="Confirmar nueva contraseña"
+            type="password"
+            error={errPwd.password_confirmation?.message}
+            {...regPwd('password_confirmation')}
+          />
+          <Button type="submit" icon={<Lock size={16} />} loading={updatePassword.isPending}>
             {updatePassword.isPending ? 'Actualizando…' : 'Actualizar contraseña'}
-          </button>
+          </Button>
         </form>
       )}
     </div>

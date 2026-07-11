@@ -14,6 +14,18 @@ RSpec.describe "Api::V1::Users", type: :request do
       expect(body["users"]).to be_an(Array)
       expect(body["meta"]["total"]).to be >= 1
     end
+
+    it "searches by name/apellido/email via ransack (_cont)" do
+      match = create(:user, nombre: "Abelardo", apellido: "Quispe", email: "abelardo@example.com")
+      excluded = create(:user, nombre: "Zoraida", apellido: "Ramos", email: "zoraida@example.com")
+
+      get "/api/v1/users", params: { q: { nombre_or_apellido_or_email_cont: "abel" } }, headers: headers
+
+      expect(response).to have_http_status(:ok)
+      ids = JSON.parse(response.body)["users"].map { |u| u["id"] }
+      expect(ids).to include(match.id)
+      expect(ids).not_to include(excluded.id)
+    end
   end
 
   describe "GET /api/v1/users/:id" do

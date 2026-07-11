@@ -4,6 +4,9 @@ import { useQuery, useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ChevronLeft, ChevronRight, User, FileText, CheckCircle, Building2, Upload, X, AlertCircle } from 'lucide-react'
 import { mesaVirtualService, type SubmitTramitePayload } from '@/services/mesaVirtualService'
+import TextField from '@/components/TextField/TextField'
+import Select from '@/components/Select/Select'
+import Textarea from '@/components/Textarea/Textarea'
 import type { SubmitterType } from '@/types/document'
 import styles from './NuevoTramitePage.module.css'
 
@@ -182,57 +185,42 @@ export default function NuevoTramitePage() {
               </div>
 
               <div className={styles.grid2}>
-                <div className={styles.field}>
-                  <label>
-                    Nombre completo{form.submitter_type === 'natural' ? '' : ' del representante'} (*)
-                  </label>
-                  <input
-                    value={form.submitter_name}
-                    onChange={(e) => set('submitter_name', e.target.value)}
-                    placeholder="Ingrese nombre completo"
-                    className={errors.submitter_name ? styles.inputError : ''}
-                  />
-                  {errors.submitter_name && <span className={styles.errorMsg}>{errors.submitter_name}</span>}
-                </div>
+                <TextField
+                  label={`Nombre completo${form.submitter_type === 'natural' ? '' : ' del representante'} (*)`}
+                  value={form.submitter_name}
+                  onChange={(e) => set('submitter_name', e.target.value)}
+                  placeholder="Ingrese nombre completo"
+                  error={errors.submitter_name}
+                />
 
-                <div className={styles.field}>
-                  <label>
-                    {form.submitter_type === 'natural' ? 'DNI' : 'RUC'} (*)
-                  </label>
-                  <input
-                    value={form.submitter_document}
-                    onChange={(e) => set('submitter_document', e.target.value.replace(/\D/g, ''))}
-                    placeholder={form.submitter_type === 'natural' ? '8 dígitos' : '11 dígitos'}
-                    maxLength={form.submitter_type === 'natural' ? 8 : 11}
-                    className={errors.submitter_document ? styles.inputError : ''}
-                  />
-                  {errors.submitter_document && <span className={styles.errorMsg}>{errors.submitter_document}</span>}
-                </div>
+                <TextField
+                  label={`${form.submitter_type === 'natural' ? 'DNI' : 'RUC'} (*)`}
+                  value={form.submitter_document}
+                  onChange={(e) => set('submitter_document', e.target.value.replace(/\D/g, ''))}
+                  placeholder={form.submitter_type === 'natural' ? '8 dígitos' : '11 dígitos'}
+                  maxLength={form.submitter_type === 'natural' ? 8 : 11}
+                  error={errors.submitter_document}
+                />
 
-                <div className={styles.field}>
-                  <label>Correo electrónico (*)</label>
-                  <input
-                    type="email"
-                    value={form.submitter_email}
-                    onChange={(e) => set('submitter_email', e.target.value)}
-                    placeholder="correo@ejemplo.com"
-                    className={errors.submitter_email ? styles.inputError : ''}
-                  />
-                  {errors.submitter_email && <span className={styles.errorMsg}>{errors.submitter_email}</span>}
-                </div>
+                <TextField
+                  label="Correo electrónico (*)"
+                  type="email"
+                  value={form.submitter_email}
+                  onChange={(e) => set('submitter_email', e.target.value)}
+                  placeholder="correo@ejemplo.com"
+                  error={errors.submitter_email}
+                />
 
-                <div className={styles.field}>
-                  <label>Teléfono de contacto</label>
-                  <input
-                    value={form.submitter_phone ?? ''}
-                    onChange={(e) => set('submitter_phone', e.target.value)}
-                    placeholder="Ej: 987654321"
-                  />
-                </div>
+                <TextField
+                  label="Teléfono de contacto"
+                  value={form.submitter_phone ?? ''}
+                  onChange={(e) => set('submitter_phone', e.target.value)}
+                  placeholder="Ej: 987654321"
+                />
 
-                <div className={`${styles.field} ${styles.fullWidth}`}>
-                  <label>Dirección</label>
-                  <input
+                <div className={styles.fullWidth}>
+                  <TextField
+                    label="Dirección"
                     value={form.submitter_address ?? ''}
                     onChange={(e) => set('submitter_address', e.target.value)}
                     placeholder="Ingrese su dirección"
@@ -242,26 +230,20 @@ export default function NuevoTramitePage() {
                 {/* Persona jurídica extra fields */}
                 {form.submitter_type === 'juridica' && (
                   <>
-                    <div className={styles.field}>
-                      <label>Razón social (*)</label>
-                      <input
-                        value={form.company_name ?? ''}
-                        onChange={(e) => set('company_name', e.target.value)}
-                        placeholder="Nombre de la empresa"
-                        className={errors.company_name ? styles.inputError : ''}
-                      />
-                      {errors.company_name && <span className={styles.errorMsg}>{errors.company_name}</span>}
-                    </div>
-                    <div className={styles.field}>
-                      <label>Representante legal (*)</label>
-                      <input
-                        value={form.representative_name ?? ''}
-                        onChange={(e) => set('representative_name', e.target.value)}
-                        placeholder="Nombre del representante legal"
-                        className={errors.representative_name ? styles.inputError : ''}
-                      />
-                      {errors.representative_name && <span className={styles.errorMsg}>{errors.representative_name}</span>}
-                    </div>
+                    <TextField
+                      label="Razón social (*)"
+                      value={form.company_name ?? ''}
+                      onChange={(e) => set('company_name', e.target.value)}
+                      placeholder="Nombre de la empresa"
+                      error={errors.company_name}
+                    />
+                    <TextField
+                      label="Representante legal (*)"
+                      value={form.representative_name ?? ''}
+                      onChange={(e) => set('representative_name', e.target.value)}
+                      placeholder="Nombre del representante legal"
+                      error={errors.representative_name}
+                    />
                   </>
                 )}
               </div>
@@ -273,48 +255,41 @@ export default function NuevoTramitePage() {
             <div className={styles.section}>
               <h2 className={styles.sectionTitle}>Datos del Documento</h2>
               <div className={styles.grid2}>
-                <div className={styles.field}>
-                  <label>Tipo de Documento (*)</label>
-                  <select
-                    value={form.document_type_id}
-                    onChange={(e) => set('document_type_id', Number(e.target.value))}
-                    className={errors.document_type_id ? styles.inputError : ''}
-                  >
-                    <option value={0}>Seleccionar</option>
-                    {documentTypes.map((t) => (
-                      <option key={t.id} value={t.id}>{t.name} ({t.code})</option>
-                    ))}
-                  </select>
-                  {errors.document_type_id && <span className={styles.errorMsg}>{errors.document_type_id}</span>}
-                </div>
+                <Select
+                  label="Tipo de Documento (*)"
+                  value={form.document_type_id}
+                  onChange={(e) => set('document_type_id', Number(e.target.value))}
+                  error={errors.document_type_id}
+                  options={[
+                    { value: 0, label: 'Seleccionar' },
+                    ...documentTypes.map((t) => ({ value: t.id, label: `${t.name} (${t.code})` })),
+                  ]}
+                />
 
-                <div className={styles.field}>
-                  <label>Número de folios</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={form.folio_count ?? ''}
-                    onChange={(e) => set('folio_count', e.target.value ? Number(e.target.value) : undefined)}
-                    placeholder="Opcional"
-                  />
-                </div>
+                <TextField
+                  label="Número de folios"
+                  type="number"
+                  min={1}
+                  value={form.folio_count ?? ''}
+                  onChange={(e) => set('folio_count', e.target.value ? Number(e.target.value) : undefined)}
+                  placeholder="Opcional"
+                />
 
-                <div className={`${styles.field} ${styles.fullWidth}`}>
-                  <label>Asunto del Documento (máx. 200 caracteres) (*)</label>
-                  <input
+                <div className={styles.fullWidth}>
+                  <TextField
+                    label="Asunto del Documento (máx. 200 caracteres) (*)"
                     value={form.subject}
                     onChange={(e) => set('subject', e.target.value)}
                     placeholder="Ingrese el asunto del documento"
                     maxLength={200}
-                    className={errors.subject ? styles.inputError : ''}
+                    error={errors.subject}
                   />
                   <span className={styles.charCount}>{form.subject.length}/200</span>
-                  {errors.subject && <span className={styles.errorMsg}>{errors.subject}</span>}
                 </div>
 
-                <div className={`${styles.field} ${styles.fullWidth}`}>
-                  <label>Observaciones</label>
-                  <textarea
+                <div className={styles.fullWidth}>
+                  <Textarea
+                    label="Observaciones"
                     value={form.observations ?? ''}
                     onChange={(e) => set('observations', e.target.value)}
                     placeholder="Información adicional (opcional)"

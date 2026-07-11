@@ -17,11 +17,15 @@ Rails.application.routes.draw do
       resources :documents do
         member do
           patch :update_status
+          patch :recepcionar
+          patch :asignar
+          patch :visto_bueno
           post  :validate_signature
         end
         collection do
           get :search
           get :mine
+          get :bandeja
         end
       end
 
@@ -46,7 +50,13 @@ Rails.application.routes.draw do
           patch :restore
           patch :update_role
         end
+        collection do
+          get :colleagues
+        end
       end
+
+      # Encargatura (temporary delegation)
+      resources :delegations, only: [:index, :create, :destroy]
 
       # Areas
       resources :areas do
@@ -83,8 +93,18 @@ Rails.application.routes.draw do
       get  "role_permissions",                to: "role_permissions#index"
       patch "role_permissions/update_batch",  to: "role_permissions#update_batch"
 
+      # ── Trámite action permissions (role/cargo × action matrix) ───────────
+      get   "action_permissions",              to: "action_permissions#index"
+      patch "action_permissions/update_batch", to: "action_permissions#update_batch"
+
       # ── System roles (dynamic role management) ────────────────────────────
       resources :system_roles, only: [:index, :create, :update, :destroy]
+
+      # ── Signature stamp settings (global singleton — admin edits) ─────────
+      resource :signature_setting, only: [:show, :update], controller: "signature_settings"
+
+      # ── Public document verification (QR target — no authentication) ──────
+      get "verify/:id", to: "document_verifications#show"
 
       # ── Mesa Virtual (public — no authentication required) ─────────────────
       scope :mesa_virtual do

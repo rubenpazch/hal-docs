@@ -163,15 +163,15 @@ export default function BandejaDerivadosPage() {
   const [reDerivAreaId, setReDerivAreaId] = useState<string>('')
   const [reDerivNotes, setReDerivNotes] = useState('')
 
-  const { data: areasData } = useQuery<{ areas: Area[] }>({
+  const { data: areasData } = useQuery<Area[]>({
     queryKey: ['areas-list'],
     queryFn: async () => {
-      const { data } = await api.get('/areas', { params: { per_page: 100 } })
-      return data
+      const { data } = await api.get<{ areas: Area[] }>('/areas', { params: { per_page: 100 } })
+      return data.areas
     },
   })
 
-  const areas = (areasData?.areas ?? []).filter((a) => a.id !== user?.area_id)
+  const areas = (areasData ?? []).filter((a) => a.id !== user?.area_id)
 
   const { data, isLoading } = useQuery<Response>({
     queryKey: ['bandeja-derivados', search, statusFilter, page],

@@ -8,10 +8,14 @@ import {
   Archive,
   Flag,
   AlertTriangle,
-  Info,
   Users,
   ShieldCheck,
+  Send,
+  UserCog,
+  Lock,
+  Layers,
 } from 'lucide-react'
+import AlertBanner from '@/components/AlertBanner/AlertBanner'
 import styles from './FlujoDOcumentarioPage.module.css'
 
 // ── Status definitions ─────────────────────────────────────────────────
@@ -35,7 +39,14 @@ const STATUSES = [
     label: 'Derivado',
     color: 'purple',
     icon: <Forward size={16} />,
-    description: 'El documento fue redirigido a otra área. El área destino queda registrada en el flujo y el documento aparece en su bandeja.',
+    description: 'El documento fue redirigido a otra área. Queda «por recepcionar» en la bandeja del área destino hasta que alguien lo acepte (derivación en dos fases).',
+  },
+  {
+    key: 'para_despacho',
+    label: 'Para Despacho',
+    color: 'teal',
+    icon: <Send size={16} />,
+    description: 'El documento está listo pero aún no despachado/firmado. Es el buffer donde el coordinador da el Visto Bueno y el jefe firma antes de la salida.',
   },
   {
     key: 'respondido',
@@ -80,11 +91,16 @@ const TRANSITIONS = [
   { from: 'registrado',  to: 'derivado',    action: 'derivado',   note: 'Se redirige directamente a otra área sin procesarlo localmente. Requiere área destino.' },
   { from: 'registrado',  to: 'anulado',     action: 'anulado',    note: 'Solo admin/gestor.' },
   { from: 'en_proceso',  to: 'derivado',    action: 'derivado',   note: 'Durante el proceso se decide derivar a otra área. Requiere área destino.' },
+  { from: 'en_proceso',  to: 'para_despacho', action: 'avance',   note: 'El operador escala el documento para Visto Bueno / firma.' },
   { from: 'en_proceso',  to: 'respondido',  action: 'avance',     note: 'El área emite respuesta al documento.' },
   { from: 'en_proceso',  to: 'devuelto',    action: 'devuelto',   note: 'Se detecta un problema formal y se devuelve al origen.' },
   { from: 'en_proceso',  to: 'finalizado',  action: 'finalizado', note: 'El trámite se cierra directamente desde procesamiento.' },
   { from: 'en_proceso',  to: 'anulado',     action: 'anulado',    note: 'Solo admin/gestor.' },
-  { from: 'derivado',    to: 'en_proceso',  action: 'avance',     note: 'El área destino acepta y comienza a procesar.' },
+  { from: 'para_despacho', to: 'en_proceso', action: 'avance',    note: 'Vuelve a proceso (p. ej. tras el Visto Bueno del coordinador).' },
+  { from: 'para_despacho', to: 'derivado',  action: 'derivado',   note: 'Se despacha derivando a otra área. Requiere área destino.' },
+  { from: 'para_despacho', to: 'devuelto',  action: 'devuelto',   note: 'Se devuelve para subsanar antes de la firma.' },
+  { from: 'para_despacho', to: 'anulado',   action: 'anulado',    note: 'Solo admin/gestor.' },
+  { from: 'derivado',    to: 'en_proceso',  action: 'recepcionado', note: 'El área destino acepta (recepciona) y comienza a procesar. Segunda fase de la derivación.' },
   { from: 'derivado',    to: 'devuelto',    action: 'devuelto',   note: 'El área destino rechaza y devuelve.' },
   { from: 'derivado',    to: 'finalizado',  action: 'finalizado', note: 'El área destino cierra el trámite directamente.' },
   { from: 'derivado',    to: 'anulado',     action: 'anulado',    note: 'Solo admin/gestor.' },
@@ -116,6 +132,24 @@ const FLOW_ACTIONS = [
     description: 'Documenta el envío del trámite a otra área. Almacena el área de origen, el área de destino y la fecha del movimiento.',
   },
   {
+    key: 'recepcionado',
+    label: 'recepcionado',
+    color: 'teal',
+    description: 'El área destino acepta el documento derivado (segunda fase). Recién ahí pasa a «En Proceso» y puede asignarse a un actor.',
+  },
+  {
+    key: 'visto_bueno',
+    label: 'visto_bueno',
+    color: 'green',
+    description: 'El coordinador o jefe aprueba el documento en «Para Despacho» antes de la firma. No cambia el estado; es la aprobación previa.',
+  },
+  {
+    key: 'delegado',
+    label: 'delegado',
+    color: 'purple',
+    description: 'Registra la actuación por encargatura: un encargado trabaja o firma en nombre del titular durante el periodo de delegación.',
+  },
+  {
     key: 'devuelto',
     label: 'devuelto',
     color: 'orange',
@@ -142,21 +176,119 @@ const ROLES = [
     label: 'Administrador',
     color: 'red',
     icon: <ShieldCheck size={18} />,
-    actions: ['Crear documentos', 'Cambiar cualquier estado', 'Derivar a cualquier área', 'Anular documentos', 'Editar cualquier documento'],
+    actions: ['Configura el sistema', 'Cambia cualquier estado', 'Deriva y asigna', 'Anula documentos', 'Edita cualquier documento'],
+  },
+  {
+    role: 'mesa_de_partes',
+    label: 'Mesa de Partes',
+    color: 'teal',
+    icon: <Send size={18} />,
+    actions: ['Registra el ingreso externo', 'Clasifica y deriva', 'Da seguimiento al trámite'],
   },
   {
     role: 'manager',
     label: 'Gestor',
     color: 'purple',
     icon: <Users size={18} />,
-    actions: ['Crear documentos', 'Cambiar cualquier estado', 'Derivar a cualquier área', 'Anular documentos', 'Editar documentos propios'],
+    actions: ['Crea documentos', 'Cambia estados', 'Deriva y asigna', 'Anula documentos', 'Da Visto Bueno / firma (si es jefe del área)'],
   },
   {
     role: 'staff',
     label: 'Personal',
     color: 'blue',
     icon: <FileText size={18} />,
-    actions: ['Crear documentos', 'Ver documentos propios', 'Editar documentos propios', 'No puede cambiar de estado'],
+    actions: ['Recepciona en su área', 'Atiende y prepara', 'Da Visto Bueno (si es coordinador/jefe)', 'Escala para firma'],
+  },
+  {
+    role: 'auditor',
+    label: 'Auditor',
+    color: 'gray',
+    icon: <Lock size={18} />,
+    actions: ['Consulta trámites y documentos', 'Ve reportes', 'Solo lectura — no modifica'],
+  },
+]
+
+// ── Niveles de acceso (visibilidad del documento) ──────────────────────
+const ACCESS_LEVELS = [
+  { key: 'publico',      label: 'Público',      description: 'Visible para cualquier usuario del sistema.' },
+  { key: 'interno_area', label: 'Interno de área', description: 'Visible solo para los miembros del área responsable.' },
+  { key: 'reservado',    label: 'Reservado',    description: 'Visible solo para las áreas y actores involucrados en el flujo. Uso típico en trámites sensibles.' },
+  { key: 'confidencial', label: 'Confidencial', description: 'Máxima restricción: solo emisor, jefatura destino y firmantes. Para información sensible dirigida a jefatura.' },
+]
+
+// ── Cargos (función dentro del área, define el paso del flujo) ─────────
+const CARGOS = [
+  { key: 'jefe',           label: 'Jefe',              description: 'Firma final y recibe lo dirigido a jefatura.' },
+  { key: 'coordinador',    label: 'Coordinador',       description: 'Recepciona para el área, asigna y da Visto Bueno.' },
+  { key: 'operador_linea', label: 'Operador de línea', description: 'Atiende y prepara el documento; escala.' },
+  { key: 'soporte',        label: 'Soporte',           description: 'Apoyo administrativo, sin firma.' },
+]
+
+// ── Flujos documentarios posibles (escenarios) ─────────────────────────
+const SCENARIOS = [
+  {
+    title: 'Área con un solo actor',
+    context: 'Unidades pequeñas donde quien recibe también atiende y firma.',
+    steps: ['Registrado', 'Recepcionado', 'En Proceso', 'Finalizado'],
+    roles: 'Personal · cargo Jefe (único miembro)',
+    proveido: 'para_atencion',
+    visibility: 'interno_area',
+  },
+  {
+    title: 'Asignación al recepcionar',
+    context: 'El coordinador recibe el documento del área y lo reparte a un operador.',
+    steps: ['Derivado', 'Recepcionado', 'En Proceso'],
+    roles: 'Coordinador asigna → Operador de línea atiende',
+    proveido: 'para_atencion',
+    visibility: 'interno_area',
+  },
+  {
+    title: 'Dirigido a jefatura (sensible)',
+    context: 'Gerencia → Jefatura con información reservada: visibilidad limitada, llega directo al jefe.',
+    steps: ['Registrado', 'Derivado', 'Recepcionado', 'Finalizado'],
+    roles: 'Gestor (gerencia) → Jefe (jefatura destino)',
+    proveido: 'para_conocimiento',
+    visibility: 'confidencial',
+  },
+  {
+    title: 'Con Visto Bueno (3 pasos)',
+    context: 'El flujo más común para documentos que salen firmados por la jefatura.',
+    steps: ['En Proceso', 'Para Despacho', 'En Proceso', 'Finalizado'],
+    roles: 'Operador prepara → Coordinador da V.B. → Jefe firma',
+    proveido: 'para_vb → para_firma',
+    visibility: 'interno_area',
+  },
+  {
+    title: 'Operador prepara, jefe firma',
+    context: 'Redactor y firmante distintos: emisión a nombre de la institución.',
+    steps: ['En Proceso', 'Para Despacho', 'Finalizado'],
+    roles: 'Operador de línea prepara → Jefe firma',
+    proveido: 'para_firma',
+    visibility: 'interno_area',
+  },
+  {
+    title: 'A toda el área + asignación interna',
+    context: 'El trámite se dirige al área; luego alguien internamente elige al responsable.',
+    steps: ['Derivado', 'Recepcionado', 'En Proceso'],
+    roles: 'Deriva a Área → Coordinador/Jefe asigna a un actor',
+    proveido: 'por_revision',
+    visibility: 'interno_area',
+  },
+  {
+    title: 'Derivación inter-área (dos fases)',
+    context: 'Transferencia entre áreas con confirmación explícita del receptor.',
+    steps: ['En Proceso', 'Derivado', 'Recepcionado', 'En Proceso'],
+    roles: 'Área A deriva → Área B recepciona',
+    proveido: 'para_atencion',
+    visibility: 'interno_area',
+  },
+  {
+    title: 'Encargatura (delegación temporal)',
+    context: 'Continuidad cuando el firmante no está: un encargado recibe su bandeja y firma.',
+    steps: ['En Proceso', 'Para Despacho', 'Finalizado'],
+    roles: 'Titular ausente → Encargado actúa/firma (acción delegado)',
+    proveido: 'para_firma',
+    visibility: 'interno_area',
   },
 ]
 
@@ -175,14 +307,11 @@ export default function FlujoDOcumentarioPage() {
       </div>
 
       {/* ── Info banner ───────────────────────────────────────── */}
-      <div className={styles.infoBanner}>
-        <Info size={16} className={styles.infoBannerIcon} />
-        <p>
-          Cada cambio de estado genera automáticamente un registro en el <strong>historial de flujo</strong> del
-          documento, con el usuario responsable, las áreas involucradas, la fecha y las observaciones.
-          Ningún cambio puede revertirse manualmente — el historial es inmutable.
-        </p>
-      </div>
+      <AlertBanner variant="info">
+        Cada cambio de estado genera automáticamente un registro en el <strong>historial de flujo</strong> del
+        documento, con el usuario responsable, las áreas involucradas, la fecha y las observaciones.
+        Ningún cambio puede revertirse manualmente — el historial es inmutable.
+      </AlertBanner>
 
       {/* ── Status grid ───────────────────────────────────────── */}
       <section className={styles.section}>
@@ -320,7 +449,9 @@ export default function FlujoDOcumentarioPage() {
       <section className={styles.section}>
         <h2 className={styles.sectionTitle}>Permisos por rol</h2>
         <p className={styles.sectionSubtitle}>
-          Las transiciones de estado (excepto la creación) requieren rol <strong>admin</strong> o <strong>gestor</strong>.
+          Derivar, asignar y anular requieren rol <strong>admin</strong> o <strong>gestor</strong>.
+          Recepcionar y dar <strong>Visto Bueno</strong> también los puede hacer el
+          <strong> coordinador o jefe</strong> del área (según su cargo).
         </p>
         <div className={styles.rolesGrid}>
           {ROLES.map((r) => (
@@ -339,6 +470,84 @@ export default function FlujoDOcumentarioPage() {
                   </li>
                 ))}
               </ul>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ── Cargos por área ───────────────────── */}
+      <section className={styles.section}>
+        <h2 className={styles.sectionTitle}>
+          <UserCog size={18} /> Cargos por área — el paso intra-área
+        </h2>
+        <p className={styles.sectionSubtitle}>
+          El <strong>rol</strong> define el acceso al menú; el <strong>cargo</strong> define
+          qué paso del flujo ejecuta la persona dentro de su área.
+        </p>
+        <div className={styles.statusGrid}>
+          {CARGOS.map((c) => (
+            <div key={c.key} className={styles.statusCard}>
+              <span className={styles.statusBadge} data-color="purple">
+                <UserCog size={15} />
+                {c.label}
+              </span>
+              <p className={styles.statusDesc}>{c.description}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ── Visibilidad / niveles de acceso ────────── */}
+      <section className={styles.section}>
+        <h2 className={styles.sectionTitle}>
+          <Lock size={18} /> Visibilidad — niveles de acceso
+        </h2>
+        <p className={styles.sectionSubtitle}>
+          Cada documento tiene un nivel de acceso que limita quién puede verlo. Para
+          información sensible dirigida a jefatura se usan <strong>Reservado</strong> o
+          <strong> Confidencial</strong>.
+        </p>
+        <div className={styles.statusGrid}>
+          {ACCESS_LEVELS.map((a) => (
+            <div key={a.key} className={styles.statusCard}>
+              <span className={styles.statusBadge} data-color={a.key === 'confidencial' ? 'red' : a.key === 'reservado' ? 'orange' : a.key === 'interno_area' ? 'amber' : 'blue'}>
+                <Lock size={14} />
+                {a.label}
+              </span>
+              <p className={styles.statusDesc}>{a.description}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ── Flujos documentarios (escenarios) ────── */}
+      <section className={styles.section}>
+        <h2 className={styles.sectionTitle}>
+          <Layers size={18} /> Flujos documentarios posibles
+        </h2>
+        <p className={styles.sectionSubtitle}>
+          Estos son los flujos que el sistema soporta con el mismo formulario. El tipo de
+          flujo lo determinan el <strong>proveído</strong> (acción), la <strong>visibilidad</strong>
+          y los <strong>cargos</strong> del área — no formularios distintos.
+        </p>
+        <div className={styles.scenarioGrid}>
+          {SCENARIOS.map((s) => (
+            <div key={s.title} className={styles.scenarioCard}>
+              <h3 className={styles.scenarioTitle}>{s.title}</h3>
+              <p className={styles.statusDesc}>{s.context}</p>
+              <div className={styles.scenarioSteps}>
+                {s.steps.map((step, i) => (
+                  <span key={i} className={styles.scenarioStep}>
+                    {step}
+                    {i < s.steps.length - 1 && <ArrowRight size={12} className={styles.scenarioArrow} />}
+                  </span>
+                ))}
+              </div>
+              <dl className={styles.scenarioMeta}>
+                <div><dt>Actores</dt><dd>{s.roles}</dd></div>
+                <div><dt>Proveído</dt><dd><code>{s.proveido}</code></dd></div>
+                <div><dt>Visibilidad</dt><dd><code>{s.visibility}</code></dd></div>
+              </dl>
             </div>
           ))}
         </div>

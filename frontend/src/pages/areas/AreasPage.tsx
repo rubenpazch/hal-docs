@@ -1,11 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Search, Plus, Building2, Users, ChevronRight, Pencil, Trash2, RotateCcw, EyeOff, Eye } from 'lucide-react'
 import api from '@/lib/api'
-import type { AreasResponse, Area, AreaType } from '@/types/area'
+import type { Area, AreaType } from '@/types/area'
+import type { PaginationMeta } from '@/types/document'
+import Pagination from '@/components/Pagination/Pagination'
 import styles from './AreasPage.module.css'
+
+type AreasTreeResponse = { areas: Area[]; meta: PaginationMeta & { total_areas: number } }
 
 // ── Helpers ────────────────────────────────────────────────────────────
 const TYPE_LABEL: Record<AreaType, string> = {
@@ -39,23 +43,43 @@ function SkeletonRow() {
 // ── Main component ─────────────────────────────────────────────────────
 export default function AreasPage() {
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [showInactive, setShowInactive] = useState(false)
+  const [page, setPage] = useState(1)
+  const perPage = 20
 
   const queryClient = useQueryClient()
 
+  // Búsqueda con debounce (server-side)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(search)
+      setPage(1)
+    }, 350)
+    return () => clearTimeout(t)
+  }, [search])
+
   const { data, isLoading } = useQuery({
-    queryKey: ['areas'],
+    queryKey: ['areas-tree', page, perPage, debouncedSearch],
     queryFn: async () => {
-      const res = await api.get<AreasResponse>('/areas')
+      const params: Record<string, unknown> = { page, per_page: perPage }
+      if (debouncedSearch) params.q = { name_or_description_cont: debouncedSearch }
+      const res = await api.get<AreasTreeResponse>('/areas', { params })
       return res.data
     },
+    placeholderData: (prev) => prev,
   })
 
   // ── Mutations ──────────────────────────────────────────────────────
+  const invalidateAreas = () => {
+    queryClient.invalidateQueries({ queryKey: ['areas-tree'] })
+    queryClient.invalidateQueries({ queryKey: ['areas'] })
+  }
+
   const deactivateMutation = useMutation({
     mutationFn: (id: number) => api.delete(`/areas/${id}`),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['areas'] })
+      invalidateAreas()
       toast.success('Área desactivada')
     },
     onError: () => toast.error('No se pudo desactivar el área'),
@@ -64,33 +88,24 @@ export default function AreasPage() {
   const restoreMutation = useMutation({
     mutationFn: (id: number) => api.patch(`/areas/${id}/restore`),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['areas'] })
+      invalidateAreas()
       toast.success('Área reactivada')
     },
     onError: () => toast.error('No se pudo reactivar el área'),
   })
 
-  // ── Flatten tree for table display ────────────────────────────────
-  function flattenAreas(areas: Area[], depth = 0): (Area & { depth: number })[] {
+  // ── Aplanar el árbol anidado para mostrarlo en la tabla ───────────
+  // La API devuelve las raíces (o coincidencias) ya anidadas por parent_id,
+  // sin duplicar subáreas, así que basta recorrer `children` recursivamente.
+  function flattenTree(areas: Area[], depth = 0): (Area & { depth: number })[] {
     return areas.flatMap((a) => [
       { ...a, depth },
-      ...(a.children ? flattenAreas(a.children, depth + 1) : []),
+      ...((a.children?.length ?? 0) > 0 ? flattenTree(a.children!, depth + 1) : []),
     ])
   }
 
-  const allAreas = data ? flattenAreas(data.areas) : []
-
-  const filtered = allAreas.filter((a) => {
-    const matchesSearch =
-      !search ||
-      a.name.toLowerCase().includes(search.toLowerCase()) ||
-      (a.description ?? '').toLowerCase().includes(search.toLowerCase())
-
-    // The API only returns kept areas (the controller uses Area.kept).
-    // We display all; "inactive" requires the discard flag — the API
-    // doesn't expose discarded_at, so we show all returned areas.
-    return matchesSearch
-  })
+  const rows = data ? flattenTree(data.areas) : []
+  const meta = data?.meta
 
   const handleDeactivate = (area: Area) => {
     if (!confirm(`¿Desactivar el área "${area.name}"? Sus sub-áreas perderán el vínculo de padre.`)) return
@@ -104,9 +119,9 @@ export default function AreasPage() {
         <div className={styles.headerLeft}>
           <h1>Áreas Organizacionales</h1>
           <p>
-            {data
-              ? `${data.meta.total} área${data.meta.total !== 1 ? 's' : ''} registrada${data.meta.total !== 1 ? 's' : ''}`
-              : 'Cargando...'}
+            {isLoading && !data
+              ? 'Cargando...'
+              : `${meta?.total_areas ?? 0} área${(meta?.total_areas ?? 0) !== 1 ? 's' : ''} registrada${(meta?.total_areas ?? 0) !== 1 ? 's' : ''}`}
           </p>
         </div>
         <Link to="/gestion/areas/nuevo" className={styles.btnNew}>
@@ -154,7 +169,7 @@ export default function AreasPage() {
           <tbody>
             {isLoading
               ? Array.from({ length: 6 }).map((_, i) => <SkeletonRow key={i} />)
-              : filtered.length === 0
+              : rows.length === 0
               ? (
                 <tr>
                   <td colSpan={6}>
@@ -170,7 +185,7 @@ export default function AreasPage() {
                   </td>
                 </tr>
               )
-              : filtered.map((area) => {
+              : rows.map((area) => {
                 const isActive = true // all returned by API are active (kept)
                 return (
                   <tr key={area.id} className={!isActive ? styles.inactiveRow : undefined}>
@@ -261,6 +276,10 @@ export default function AreasPage() {
           </tbody>
         </table>
       </div>
+
+      {!isLoading && meta && meta.total > 0 && (
+        <Pagination meta={meta} onPageChange={setPage} />
+      )}
     </div>
   )
 }

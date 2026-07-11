@@ -34,13 +34,15 @@ const PRIORITY_OPTIONS: { value: DocumentPriority | ''; label: string }[] = [
 
 const STATUS_LABEL: Record<DocumentStatus, string> = {
   registrado: 'Registrado', en_proceso: 'En Proceso', derivado: 'Derivado',
+  para_despacho: 'Para Despacho',
   respondido: 'Respondido', archivado: 'Archivado', anulado: 'Anulado',
   devuelto: 'Devuelto', finalizado: 'Finalizado',
 }
 
 const STATUS_CLASS: Record<DocumentStatus, string> = {
   registrado: styles.statusRegistrado, en_proceso: styles.statusEnProceso,
-  derivado: styles.statusDerivado, respondido: styles.statusRespondido,
+  derivado: styles.statusDerivado, para_despacho: styles.statusEnProceso,
+  respondido: styles.statusRespondido,
   archivado: styles.statusArchivado, anulado: styles.statusAnulado,
   devuelto: styles.statusDevuelto, finalizado: styles.statusFinalizado,
 }
@@ -62,11 +64,17 @@ const STATUS_TRANSITIONS: Record<DocumentStatus, { value: DocumentStatus; label:
   ],
   en_proceso: [
     { value: 'derivado',   label: 'Derivar',           icon: <FileText size={13} /> },
+    { value: 'para_despacho', label: 'Enviar a Despacho', icon: <Clock size={13} /> },
     { value: 'respondido', label: 'Marcar Respondido', icon: <CheckCircle size={13} /> },
     { value: 'anulado',    label: 'Anular',            icon: <XCircle size={13} /> },
   ],
   derivado: [
     { value: 'respondido', label: 'Marcar Respondido', icon: <CheckCircle size={13} /> },
+    { value: 'anulado',    label: 'Anular',            icon: <XCircle size={13} /> },
+  ],
+  para_despacho: [
+    { value: 'derivado',   label: 'Despachar',         icon: <FileText size={13} /> },
+    { value: 'en_proceso', label: 'Devolver',          icon: <Clock size={13} /> },
     { value: 'anulado',    label: 'Anular',            icon: <XCircle size={13} /> },
   ],
   respondido: [

@@ -60,6 +60,10 @@ gem "dotenv-rails"
 # PDF digital signatures (PAdES)
 gem "hexapdf"
 
+# QR code generation (verification code inside the signature stamp)
+gem "rqrcode"
+gem "chunky_png"
+
 # HTTP requests (for external integrations)
 gem "faraday"
 gem "faraday-multipart"

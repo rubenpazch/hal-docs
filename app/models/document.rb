@@ -4,8 +4,10 @@ class Document < ApplicationRecord
   belongs_to :document_type
   belongs_to :area, optional: true
   belongs_to :created_by, class_name: "User", foreign_key: :created_by_id
+  belongs_to :current_assignee, class_name: "User", optional: true
 
   has_many :document_flows, dependent: :destroy
+  has_many :document_assignments, dependent: :destroy
 
   # Linked file-repository entries (pre-uploaded / pre-signed archivos)
   has_many :document_archivos, dependent: :destroy
@@ -29,7 +31,8 @@ class Document < ApplicationRecord
     archivado: 4,
     anulado: 5,
     devuelto: 6,
-    finalizado: 7
+    finalizado: 7,
+    para_despacho: 8
   }, default: :registrado
 
   enum :direction, {
@@ -49,6 +52,20 @@ class Document < ApplicationRecord
   validates :sender, presence: true
   validates :recipient, presence: true
   validates :document_type, presence: true
+
+  # Documents derived to an area that have not yet been received (SISGEDO "por recepcionar").
+  scope :pending_reception, -> { where(status: statuses[:derivado], accepted_at: nil) }
+  scope :received,          -> { where.not(accepted_at: nil) }
+
+  # True while a derived document is waiting to be accepted by the destination area.
+  def pending_reception?
+    derivado? && accepted_at.nil?
+  end
+
+  # The assignment currently held by an assignee, if any.
+  def active_assignment
+    document_assignments.select(&:active?).max_by(&:assigned_at)
+  end
 
   # Ransack 4+ requires explicit allowlisting of searchable attributes.
   def self.ransackable_attributes(_auth_object = nil)

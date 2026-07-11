@@ -217,6 +217,179 @@ RSpec.describe "Api::V1::Documents", type: :request do
     end
   end
 
+  # ── Recepcionar action (two-phase derivation) ──────────────────────────
+  describe "PATCH /api/v1/documents/:id/recepcionar" do
+    let!(:document) { create(:document, document_type: doc_type, area: area, created_by: admin) }
+
+    it "moves a derived document to en_proceso and stamps accepted_at" do
+      document.update_column(:status, Document.statuses[:derivado])
+
+      patch "/api/v1/documents/#{document.id}/recepcionar", headers: headers, as: :json
+
+      expect(response).to have_http_status(:ok)
+      body = JSON.parse(response.body)
+      expect(body["document"]["status"]).to eq("en_proceso")
+      expect(body["document"]["accepted_at"]).to be_present
+      expect(document.reload.document_flows.last.action).to eq("recepcionado")
+    end
+
+    it "returns 422 when the document is not derivado" do
+      patch "/api/v1/documents/#{document.id}/recepcionar", headers: headers, as: :json
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(JSON.parse(response.body)["errors"].first).to match(/derivado/)
+    end
+
+    it_behaves_like "admin or manager required" do
+      def make_request(headers)
+        document.update_column(:status, Document.statuses[:derivado])
+        patch "/api/v1/documents/#{document.id}/recepcionar", headers: headers, as: :json
+      end
+    end
+  end
+
+  # ── Asignar action (intra-area user assignment) ────────────────────────
+  describe "PATCH /api/v1/documents/:id/asignar" do
+    let(:assignee)  { create(:user) }
+    let!(:document) { create(:document, document_type: doc_type, area: area, created_by: admin) }
+
+    it "assigns the document to the requested user" do
+      patch "/api/v1/documents/#{document.id}/asignar",
+            params: { assignee_id: assignee.id, task_type: "para_vb" },
+            headers: headers, as: :json
+
+      expect(response).to have_http_status(:ok)
+      body = JSON.parse(response.body)
+      expect(body["document"]["current_assignee"]["id"]).to eq(assignee.id)
+      expect(body["document"]["current_assignment"]["task_type"]).to eq("para_vb")
+      expect(document.reload.current_assignee_id).to eq(assignee.id)
+    end
+
+    it "returns 422 for a non-existent assignee" do
+      patch "/api/v1/documents/#{document.id}/asignar",
+            params: { assignee_id: 999_999 }, headers: headers, as: :json
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it "returns 422 when the document has no area" do
+      document.update_column(:area_id, nil)
+      patch "/api/v1/documents/#{document.id}/asignar",
+            params: { assignee_id: assignee.id }, headers: headers, as: :json
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it_behaves_like "admin or manager required" do
+      def make_request(headers)
+        patch "/api/v1/documents/#{document.id}/asignar",
+              params: { assignee_id: assignee.id }, headers: headers, as: :json
+      end
+    end
+  end
+
+  describe "PATCH /api/v1/documents/:id/recepcionar — auto-assignment" do
+    let(:operador)  { create(:user) }
+    let!(:document) { create(:document, document_type: doc_type, area: area, created_by: admin) }
+
+    before do
+      create(:area_membership, area: area, user: operador, position_role: :operador_linea)
+      document.update_column(:status, Document.statuses[:derivado])
+    end
+
+    it "auto-assigns the received document to an area member" do
+      patch "/api/v1/documents/#{document.id}/recepcionar", headers: headers, as: :json
+
+      expect(response).to have_http_status(:ok)
+      body = JSON.parse(response.body)
+      expect(body["document"]["current_assignee"]["id"]).to eq(operador.id)
+    end
+  end
+
+  # ── Visto Bueno action (para_despacho) ──────────────────────────────────
+  describe "PATCH /api/v1/documents/:id/visto_bueno" do
+    let!(:document) do
+      create(:document, document_type: doc_type, area: area, created_by: admin, status: :para_despacho)
+    end
+
+    it "records the visto bueno for an admin" do
+      patch "/api/v1/documents/#{document.id}/visto_bueno", headers: headers, as: :json
+      expect(response).to have_http_status(:ok)
+      expect(document.reload.document_flows.last.action).to eq("visto_bueno")
+      expect(document.reload.status).to eq("para_despacho")
+    end
+
+    it "returns 422 when the document is not in para_despacho" do
+      document.update_column(:status, Document.statuses[:en_proceso])
+      patch "/api/v1/documents/#{document.id}/visto_bueno", headers: headers, as: :json
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it "allows an area coordinador to give the visto bueno" do
+      coordinador = create(:user)
+      create(:area_membership, area: area, user: coordinador, position_role: :coordinador)
+      patch "/api/v1/documents/#{document.id}/visto_bueno",
+            headers: auth_headers_for(coordinador), as: :json
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "forbids a plain staff user without an area role" do
+      staff = create(:user)
+      patch "/api/v1/documents/#{document.id}/visto_bueno",
+            headers: auth_headers_for(staff), as: :json
+      expect(response).to have_http_status(:forbidden)
+    end
+  end
+
+  # ── Bandeja (personal tray) ──────────────────────────────────────
+  describe "GET /api/v1/documents/bandeja" do
+    context "tab=asignados (default)" do
+      it "returns only documents assigned to the current user" do
+        mine = create(:document, document_type: doc_type, area: area, created_by: admin, current_assignee: admin)
+        create(:document, document_type: doc_type, area: area, created_by: admin) # unassigned
+
+        get "/api/v1/documents/bandeja", headers: headers
+        expect(response).to have_http_status(:ok)
+        ids = JSON.parse(response.body)["documents"].map { |d| d["id"] }
+        expect(ids).to eq([mine.id])
+      end
+
+      it "excludes terminal-status documents" do
+        create(:document, :archivado, document_type: doc_type, area: area,
+               created_by: admin, current_assignee: admin)
+        get "/api/v1/documents/bandeja", headers: headers
+        expect(JSON.parse(response.body)["documents"]).to be_empty
+      end
+    end
+
+    context "tab=por_recepcionar" do
+      let(:staff) { create(:user, area: area) }
+
+      it "returns documents derived to the user's area and not yet received" do
+        pending = create(:document, document_type: doc_type, area: area, created_by: admin)
+        pending.update_columns(status: Document.statuses[:derivado], accepted_at: nil)
+
+        get "/api/v1/documents/bandeja", params: { tab: "por_recepcionar" },
+            headers: auth_headers_for(staff)
+        expect(response).to have_http_status(:ok)
+        ids = JSON.parse(response.body)["documents"].map { |d| d["id"] }
+        expect(ids).to include(pending.id)
+      end
+    end
+
+    context "encargatura (delegation)" do
+      let(:titular)   { create(:user) }
+      let(:encargado) { create(:user) }
+
+      it "includes documents assigned to a titular the user currently covers" do
+        create(:delegation, titular: titular, encargado: encargado)
+        theirs = create(:document, document_type: doc_type, area: area,
+                        created_by: admin, current_assignee: titular)
+
+        get "/api/v1/documents/bandeja", headers: auth_headers_for(encargado)
+        ids = JSON.parse(response.body)["documents"].map { |d| d["id"] }
+        expect(ids).to include(theirs.id)
+      end
+    end
+  end
+
   # ── Search endpoint ─────────────────────────────────────────────────────
   describe "GET /api/v1/documents/search" do
     before do

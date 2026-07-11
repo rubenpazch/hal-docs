@@ -29,6 +29,20 @@ class RolePermission < ApplicationRecord
   # Default visibility per role (used for seeding new roles)
   DEFAULTS = {
     "admin" => PAGE_KEYS.index_with(true),
+    "manager" => PAGE_KEYS.index_with(true).merge(
+      "tipos_doc"     => false,
+      "configuracion" => false
+    ),
+    "staff" => PAGE_KEYS.index_with(false).merge(
+      "dashboard"          => true,
+      "tramites"           => true,
+      "documentos"         => true,
+      "pendientes"         => true,
+      "archivo"            => true,
+      "mis_certificados"   => true,
+      "mis_derivados"      => true,
+      "mesa_virtual_admin" => true
+    ),
     "mesa_de_partes" => PAGE_KEYS.index_with(false).merge(
       "dashboard"          => true,
       "tramites"           => true,

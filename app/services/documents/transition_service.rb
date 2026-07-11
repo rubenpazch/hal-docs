@@ -27,22 +27,24 @@ module Documents
       def success? = success
     end
 
-    def self.call(document:, to_status:, performed_by:, observations: nil, to_area_id: nil)
+    def self.call(document:, to_status:, performed_by:, observations: nil, to_area_id: nil, task_type: nil)
       new(
         document:     document,
         to_status:    to_status,
         performed_by: performed_by,
         observations: observations,
-        to_area_id:   to_area_id
+        to_area_id:   to_area_id,
+        task_type:    task_type
       ).call
     end
 
-    def initialize(document:, to_status:, performed_by:, observations: nil, to_area_id: nil)
+    def initialize(document:, to_status:, performed_by:, observations: nil, to_area_id: nil, task_type: nil)
       @document     = document
       @to_status    = to_status.to_s
       @performed_by = performed_by
       @observations = observations
       @to_area_id   = to_area_id.presence&.to_i
+      @task_type    = task_type.presence
     end
 
     def call
@@ -51,9 +53,12 @@ module Documents
 
       from_status = @document.status.to_s
       from_area   = @document.area
+      action      = TransitionRules.action_for(from: from_status, to: @to_status)
 
       update_attrs = { status: @to_status }
-      update_attrs[:area_id] = @to_area_id if routing_to_new_area?
+      update_attrs[:area_id]     = @to_area_id if routing_to_new_area?
+      update_attrs[:accepted_at] = Time.current if action == "recepcionado"
+      update_attrs[:accepted_at] = nil if action == "derivado"
 
       unless @document.update(update_attrs)
         return Result.new(success: false, document: @document, errors: @document.errors.full_messages)
@@ -62,7 +67,8 @@ module Documents
       DocumentFlow.create!(
         document:     @document,
         performed_by: @performed_by,
-        action:       TransitionRules.action_for(from: from_status, to: @to_status),
+        action:       action,
+        task_type:    @task_type,
         from_status:  from_status,
         to_status:    @to_status,
         from_area:    from_area,

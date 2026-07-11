@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
@@ -7,7 +7,15 @@ import { z } from 'zod'
 import { toast } from 'sonner'
 import { ChevronRight, Save } from 'lucide-react'
 import api from '@/lib/api'
+import Button from '@/components/Button/Button'
+import TextField from '@/components/TextField/TextField'
+import Select from '@/components/Select/Select'
+import Combobox from '@/components/Combobox/Combobox'
+import HelpButton from '@/components/HelpButton/HelpButton'
+import InfoDrawer from '@/components/InfoDrawer/InfoDrawer'
+import { ROLE_CATALOG, CARGO_CATALOG } from '@/lib/catalogos'
 import type { AreasResponse } from '@/types/area'
+import type { SystemRole } from '@/types/role'
 import styles from './UserFormPage.module.css'
 
 // ── Types ──────────────────────────────────────────────────────────────
@@ -18,7 +26,7 @@ interface ApiUser {
   email: string
   dni: string
   telefono?: string
-  role: 'admin' | 'manager' | 'staff'
+  role: string
   area_id?: number
   cargo?: string
   is_active: boolean
@@ -32,7 +40,7 @@ const createSchema = z
     email:                 z.string().email('Correo inválido'),
     dni:                   z.string().length(8, 'Debe tener 8 dígitos').regex(/^\d+$/, 'Solo números'),
     telefono:              z.string().optional(),
-    role:                  z.enum(['admin', 'manager', 'staff']),
+    role:                  z.string().min(1, 'Requerido'),
     area_id:               z.string().optional(),
     position_role:         z.enum(['jefe', 'coordinador', 'operador_linea', 'soporte']).optional(),
     password:              z.string().min(6, 'Mínimo 6 caracteres'),
@@ -50,7 +58,7 @@ const editSchema = z
     email:                 z.string().email('Correo inválido'),
     dni:                   z.string().length(8, 'Debe tener 8 dígitos').regex(/^\d+$/, 'Solo números'),
     telefono:              z.string().optional(),
-    role:                  z.enum(['admin', 'manager', 'staff']),
+    role:                  z.string().min(1, 'Requerido'),
     area_id:               z.string().optional(),
     position_role:         z.enum(['jefe', 'coordinador', 'operador_linea', 'soporte']).optional(),
     password:              z.string().optional(),
@@ -87,8 +95,14 @@ export default function UserFormPage() {
     queryKey: ['areas'],
     queryFn: async () => {
       const res = await api.get<AreasResponse>('/areas')
-      return res.data.areas
+      return res.data
     },
+  })
+
+  // ── Load system roles for the role dropdown (dynamic catalog) ────
+  const { data: rolesData } = useQuery({
+    queryKey: ['system-roles'],
+    queryFn: async () => (await api.get<SystemRole[]>('/system_roles')).data,
   })
 
   // ── Form ─────────────────────────────────────────────────────────
@@ -99,11 +113,16 @@ export default function UserFormPage() {
     handleSubmit,
     reset,
     setError,
+    watch,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { role: 'staff', position_role: 'soporte' },
+    defaultValues: { role: '', position_role: 'soporte', area_id: '' },
   })
+
+  // Drawer de ayuda contextual para rol / cargo
+  const [helpOpen, setHelpOpen] = useState<'role' | 'cargo' | null>(null)
 
   // Populate form once user data arrives
   useEffect(() => {
@@ -177,6 +196,29 @@ export default function UserFormPage() {
 
   return (
     <div className={styles.page}>
+      {/* Ayuda contextual: qué hace cada rol / cargo */}
+      <InfoDrawer
+        open={helpOpen !== null}
+        onClose={() => setHelpOpen(null)}
+        title={helpOpen === 'cargo' ? 'Cargos del área' : 'Roles del sistema'}
+        intro={
+          helpOpen === 'cargo'
+            ? 'El cargo define la función de la persona en el flujo del documento, independiente del rol de sistema.'
+            : 'El rol define a qué páginas del menú accede el usuario.'
+        }
+        items={
+          helpOpen === 'cargo'
+            ? CARGO_CATALOG.map((c) => ({ title: c.label, code: c.value, detail: c.detail }))
+            : ROLE_CATALOG.map((r) => ({
+                title: r.label,
+                code: r.name,
+                detail: r.detail,
+                meta: `Acceso: ${r.access}`,
+                color: r.color,
+              }))
+        }
+      />
+
       {/* Breadcrumb */}
       <nav className={styles.breadcrumb}>
         <Link to="/gestion/usuarios">Usuarios</Link>
@@ -214,98 +256,77 @@ export default function UserFormPage() {
           <p className={styles.sectionLabel}>Datos personales</p>
 
           <div className={styles.row}>
-            <div className={styles.field}>
-              <label>Nombre <span className={styles.required}>*</span></label>
-              <input
-                type="text"
-                className={`${styles.input} ${errors.nombre ? styles.inputError : ''}`}
-                placeholder="Juan"
-                {...register('nombre')}
-              />
-              {errors.nombre && <span className={styles.errorMsg}>{errors.nombre.message}</span>}
-            </div>
-
-            <div className={styles.field}>
-              <label>Apellido <span className={styles.required}>*</span></label>
-              <input
-                type="text"
-                className={`${styles.input} ${errors.apellido ? styles.inputError : ''}`}
-                placeholder="Pérez"
-                {...register('apellido')}
-              />
-              {errors.apellido && <span className={styles.errorMsg}>{errors.apellido.message}</span>}
-            </div>
+            <TextField
+              label="Nombre *"
+              placeholder="Juan"
+              error={errors.nombre?.message}
+              {...register('nombre')}
+            />
+            <TextField
+              label="Apellido *"
+              placeholder="Pérez"
+              error={errors.apellido?.message}
+              {...register('apellido')}
+            />
           </div>
 
           <div className={styles.row}>
-            <div className={styles.field}>
-              <label>Correo electrónico <span className={styles.required}>*</span></label>
-              <input
-                type="email"
-                className={`${styles.input} ${errors.email ? styles.inputError : ''}`}
-                placeholder="usuario@empresa.com"
-                {...register('email')}
-              />
-              {errors.email && <span className={styles.errorMsg}>{errors.email.message}</span>}
-            </div>
-
-            <div className={styles.field}>
-              <label>DNI <span className={styles.required}>*</span></label>
-              <input
-                type="text"
-                className={`${styles.input} ${errors.dni ? styles.inputError : ''}`}
-                placeholder="12345678"
-                maxLength={8}
-                {...register('dni')}
-              />
-              {errors.dni && <span className={styles.errorMsg}>{errors.dni.message}</span>}
-            </div>
+            <TextField
+              label="Correo electrónico *"
+              type="email"
+              placeholder="usuario@empresa.com"
+              error={errors.email?.message}
+              {...register('email')}
+            />
+            <TextField
+              label="DNI *"
+              placeholder="12345678"
+              maxLength={8}
+              error={errors.dni?.message}
+              {...register('dni')}
+            />
           </div>
 
           <div className={styles.row}>
-            <div className={styles.field}>
-              <label>Teléfono</label>
-              <input
-                type="tel"
-                className={styles.input}
-                placeholder="987654321"
-                {...register('telefono')}
-              />
-            </div>
-
-            <div className={styles.field}>
-              <label>Rol del sistema <span className={styles.required}>*</span></label>
-              <select className={styles.select} {...register('role')}>
-                <option value="staff">Personal</option>
-                <option value="manager">Gestor</option>
-                <option value="admin">Administrador</option>
-              </select>
-            </div>
+            <TextField
+              label="Teléfono"
+              type="tel"
+              placeholder="987654321"
+              {...register('telefono')}
+            />
+            <Select
+              label="Rol del sistema *"
+              labelAction={<HelpButton onClick={() => setHelpOpen('role')} label="Ver qué hace cada rol" />}
+              placeholder="Selecciona un rol"
+              error={errors.role?.message}
+              options={(rolesData ?? []).map((r) => ({ value: r.name, label: r.display_name }))}
+              {...register('role')}
+            />
           </div>
 
           {/* ── Área y cargo ── */}
           <p className={styles.sectionLabel}>Área y cargo</p>
 
           <div className={styles.row}>
-            <div className={styles.field}>
-              <label>Área principal</label>
-              <select className={styles.select} {...register('area_id')}>
-                <option value="">Sin área</option>
-                {(areasData ?? []).map((a) => (
-                  <option key={a.id} value={String(a.id)}>{a.name}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className={styles.field}>
-              <label>Cargo en el área</label>
-              <select className={styles.select} {...register('position_role')}>
-                <option value="soporte">Soporte</option>
-                <option value="operador_linea">Operador de Línea</option>
-                <option value="coordinador">Coordinador</option>
-                <option value="jefe">Jefe</option>
-              </select>
-            </div>
+            <Combobox
+              label="Área principal"
+              placeholder="Sin área — busca y selecciona"
+              emptyText="No se encontró el área"
+              value={watch('area_id') ?? ''}
+              onChange={(v) => setValue('area_id', v, { shouldValidate: true })}
+              options={(areasData?.areas ?? []).map((a) => ({ value: String(a.id), label: a.name }))}
+            />
+            <Select
+              label="Cargo en el área"
+              labelAction={<HelpButton onClick={() => setHelpOpen('cargo')} label="Ver qué hace cada cargo" />}
+              options={[
+                { value: 'soporte', label: 'Soporte' },
+                { value: 'operador_linea', label: 'Operador de Línea' },
+                { value: 'coordinador', label: 'Coordinador' },
+                { value: 'jefe', label: 'Jefe' },
+              ]}
+              {...register('position_role')}
+            />
           </div>
 
           {/* ── Contraseña ── */}
@@ -314,37 +335,20 @@ export default function UserFormPage() {
           </p>
 
           <div className={styles.row}>
-            <div className={styles.field}>
-              <label>
-                {isEditing ? 'Nueva contraseña' : 'Contraseña'}
-                {!isEditing && <span className={styles.required}>*</span>}
-              </label>
-              <input
-                type="password"
-                className={`${styles.input} ${'password' in errors && errors.password ? styles.inputError : ''}`}
-                placeholder={isEditing ? 'Dejar vacío para no cambiar' : '••••••••'}
-                {...register('password')}
-              />
-              {'password' in errors && errors.password && (
-                <span className={styles.errorMsg}>{errors.password.message}</span>
-              )}
-            </div>
-
-            <div className={styles.field}>
-              <label>
-                Confirmar contraseña
-                {!isEditing && <span className={styles.required}>*</span>}
-              </label>
-              <input
-                type="password"
-                className={`${styles.input} ${'password_confirmation' in errors && errors.password_confirmation ? styles.inputError : ''}`}
-                placeholder="••••••••"
-                {...register('password_confirmation')}
-              />
-              {'password_confirmation' in errors && errors.password_confirmation && (
-                <span className={styles.errorMsg}>{errors.password_confirmation.message}</span>
-              )}
-            </div>
+            <TextField
+              label={isEditing ? 'Nueva contraseña' : 'Contraseña *'}
+              type="password"
+              placeholder={isEditing ? 'Dejar vacío para no cambiar' : '••••••••'}
+              error={'password' in errors ? errors.password?.message : undefined}
+              {...register('password')}
+            />
+            <TextField
+              label={isEditing ? 'Confirmar contraseña' : 'Confirmar contraseña *'}
+              type="password"
+              placeholder="••••••••"
+              error={'password_confirmation' in errors ? errors.password_confirmation?.message : undefined}
+              {...register('password_confirmation')}
+            />
           </div>
 
           {/* Footer */}
@@ -352,16 +356,15 @@ export default function UserFormPage() {
             <Link to="/gestion/usuarios" className={styles.btnCancel}>
               Cancelar
             </Link>
-            <button
+            <Button
               type="submit"
-              className={styles.btnSubmit}
-              disabled={isPending || isSubmitting}
+              icon={<Save size={15} />}
+              loading={isPending || isSubmitting}
             >
-              <Save size={15} />
               {isPending
                 ? isEditing ? 'Guardando…' : 'Creando…'
                 : isEditing ? 'Guardar cambios' : 'Crear Usuario'}
-            </button>
+            </Button>
           </div>
         </form>
       </div>

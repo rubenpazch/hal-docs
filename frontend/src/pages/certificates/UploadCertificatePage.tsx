@@ -7,10 +7,12 @@ import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 import {
-  ChevronRight, Upload, FileKey2, Eye, EyeOff,
-  X, CheckCircle2, ShieldCheck, Save,
+  ChevronRight, Upload, FileKey2,
+  X, CheckCircle2, ShieldCheck,
 } from 'lucide-react'
 import api from '@/lib/api'
+import Button from '@/components/Button/Button'
+import TextField from '@/components/TextField/TextField'
 import type { DigitalCertificate } from '@/types/certificate'
 import styles from './UploadCertificatePage.module.css'
 
@@ -28,7 +30,6 @@ export default function UploadCertificatePage() {
   const queryClient  = useQueryClient()
 
   const [file, setFile]         = useState<File | null>(null)
-  const [showPass, setShowPass] = useState(false)
   const [serverErrors, setServerErrors] = useState<string[]>([])
 
   const {
@@ -169,43 +170,23 @@ export default function UploadCertificatePage() {
           </div>
 
           {/* Password */}
-          <div className={styles.field}>
-            <label>
-              Contraseña del certificado <span className={styles.required}>*</span>
-            </label>
-            <div className={styles.passwordWrap}>
-              <input
-                type={showPass ? 'text' : 'password'}
-                className={`${styles.input} ${errors.password ? styles.inputError : ''}`}
-                placeholder="Contraseña de tu .p12 / .pfx"
-                {...register('password')}
-              />
-              <button
-                type="button"
-                className={styles.passwordToggle}
-                onClick={() => setShowPass((v) => !v)}
-              >
-                {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
-            </div>
-            {errors.password && <span className={styles.errorMsg}>{errors.password.message}</span>}
-            <span className={styles.hint}>
-              Usada solo para leer los datos del certificado. No se guarda en el servidor.
-            </span>
-          </div>
+          <TextField
+            label="Contraseña del certificado *"
+            type="password"
+            placeholder="Contraseña de tu .p12 / .pfx"
+            error={errors.password?.message}
+            hint="Usada solo para leer los datos del certificado. No se guarda en el servidor."
+            {...register('password')}
+          />
 
           {/* Alias */}
-          <div className={styles.field}>
-            <label>Nombre del certificado <span className={styles.required}>*</span></label>
-            <input
-              type="text"
-              className={`${styles.input} ${errors.alias_name ? styles.inputError : ''}`}
-              placeholder="Ej. Mi DNI digital, Certificado RENIEC 2024…"
-              {...register('alias_name')}
-            />
-            {errors.alias_name && <span className={styles.errorMsg}>{errors.alias_name.message}</span>}
-            <span className={styles.hint}>Un nombre fácil de identificar para este certificado.</span>
-          </div>
+          <TextField
+            label="Nombre del certificado *"
+            placeholder="Ej. Mi DNI digital, Certificado RENIEC 2024…"
+            error={errors.alias_name?.message}
+            hint="Un nombre fácil de identificar para este certificado."
+            {...register('alias_name')}
+          />
 
           {/* What will be stored */}
           <div className={styles.certPreview}>
@@ -227,17 +208,14 @@ export default function UploadCertificatePage() {
           {/* Footer */}
           <div className={styles.footer}>
             <Link to="/mis-certificados" className={styles.btnCancel}>Cancelar</Link>
-            <button
+            <Button
               type="submit"
-              className={styles.btnSubmit}
-              disabled={uploadMutation.isPending || isSubmitting || !file}
+              icon={<ShieldCheck size={15} />}
+              loading={uploadMutation.isPending || isSubmitting}
+              disabled={!file}
             >
-              {uploadMutation.isPending ? (
-                <>Procesando…</>
-              ) : (
-                <><ShieldCheck size={15} /> <Save size={15} /> Guardar certificado</>
-              )}
-            </button>
+              {uploadMutation.isPending ? 'Procesando…' : 'Guardar certificado'}
+            </Button>
           </div>
         </form>
       </div>

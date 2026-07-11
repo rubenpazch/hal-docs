@@ -5,6 +5,7 @@ export type DocumentStatus =
   | 'registrado'
   | 'en_proceso'
   | 'derivado'
+  | 'para_despacho'
   | 'respondido'
   | 'archivado'
   | 'anulado'
@@ -13,6 +14,15 @@ export type DocumentStatus =
 
 export type DocumentDirection = 'entrada' | 'interno' | 'salida'
 export type DocumentAccessLevel = 'publico' | 'interno_area' | 'reservado' | 'confidencial'
+
+// Proveído — typed instruction carried by a derivation (SISGEDO "Acciones").
+export type TaskType =
+  | 'por_revision'
+  | 'para_atencion'
+  | 'para_vb'
+  | 'para_firma'
+  | 'para_conocimiento'
+  | 'subsanar'
 
 export type VirtualSubmissionStatus =
   | 'registrado'
@@ -45,6 +55,23 @@ export interface DocumentUser {
   role: string
 }
 
+export type AssignmentStatus = 'pendiente' | 'en_proceso' | 'completado' | 'reasignado'
+
+export interface AssignmentAssignee {
+  id: number
+  nombre: string
+  apellido: string
+  full_name: string
+}
+
+export interface DocumentAssignment {
+  id: number
+  task_type: TaskType
+  status: AssignmentStatus
+  assigned_at: string
+  assignee: AssignmentAssignee
+}
+
 export interface AttachmentUrl {
   id: number
   filename: string
@@ -56,6 +83,7 @@ export interface AttachmentUrl {
 export interface DocumentFlow {
   id: number
   action: string
+  task_type?: TaskType | null
   from_status?: string
   to_status?: string
   observations?: string
@@ -79,20 +107,26 @@ export interface Document {
   observations?: string
   due_date?: string
   received_at?: string
+  accepted_at?: string | null
   outside_hours?: boolean
   folio_count?: number
   reference_number?: string
   requires_response?: boolean
   author_initials?: string
   attachment_checksum?: string
+  primary_attachment_id?: number | null
   created_at: string
   updated_at: string
   document_type: DocumentType
   area?: DocumentArea
   created_by: DocumentUser
+  current_assignee?: AssignmentAssignee | null
+  current_assignment?: DocumentAssignment | null
   attachments_urls: AttachmentUrl[]
   archivos: import('./archivo').ArchivoLinked[]
   document_flows?: DocumentFlow[]
+  /** Acciones que el usuario actual puede realizar (matriz rol/cargo, backend). */
+  permitted_actions?: string[]
 }
 
 export interface TimelineEvent {

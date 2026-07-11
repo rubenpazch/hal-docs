@@ -1,0 +1,7 @@
+/* Proveído colors — base pill shape comes from the shared Badge primitive. */
+.tone[data-task-type="por_revision"]      { background: #dbeafe; color: #1e40af; }
+.tone[data-task-type="para_atencion"]     { background: #fef9c3; color: #854d0e; }
+.tone[data-task-type="para_vb"]           { background: #ede9fe; color: #6d28d9; }
+.tone[data-task-type="para_firma"]        { background: #fce7f3; color: #9d174d; }
+.tone[data-task-type="para_conocimiento"] { background: #f3f4f6; color: #374151; }
+.tone[data-task-type="subsanar"]          { background: #ffedd5; color: #c2410c; }

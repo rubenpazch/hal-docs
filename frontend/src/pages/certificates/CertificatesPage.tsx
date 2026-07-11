@@ -4,12 +4,13 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   ShieldCheck, ShieldAlert, Shield, Plus, Star, Trash2,
-  Calendar, Hash, Building2, Info, CheckCircle2,
+  Calendar, Hash, Building2, CheckCircle2,
 } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { es } from 'date-fns/locale'
 import api from '@/lib/api'
 import ConfirmInline from '@/components/ConfirmInline/ConfirmInline'
+import AlertBanner from '@/components/AlertBanner/AlertBanner'
 import type { DigitalCertificate, CertificatesResponse } from '@/types/certificate'
 import styles from './CertificatesPage.module.css'
 
@@ -98,14 +99,11 @@ export default function CertificatesPage() {
       </div>
 
       {/* Info */}
-      <div className={styles.infoBanner}>
-        <Info size={15} />
-        <span>
-          Sube tu certificado digital en formato <strong>.p12</strong> o <strong>.pfx</strong> (emitido por RENIEC u otra CA reconocida).
-          El certificado predeterminado se usará automáticamente al firmar documentos.
-          La contraseña <strong>no</strong> se almacena — se solicitará cada vez que firmes.
-        </span>
-      </div>
+      <AlertBanner variant="info">
+        Sube tu certificado digital en formato <strong>.p12</strong> o <strong>.pfx</strong> (emitido por RENIEC u otra CA reconocida).
+        El certificado predeterminado se usará automáticamente al firmar documentos.
+        La contraseña <strong>no</strong> se almacena — se solicitará cada vez que firmes.
+      </AlertBanner>
 
       {/* Content */}
       {isLoading ? (

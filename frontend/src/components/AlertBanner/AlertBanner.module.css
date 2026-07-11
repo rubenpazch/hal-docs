@@ -1,0 +1,50 @@
+.banner {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  border: 1px solid;
+  border-radius: 10px;
+  padding: 0.75rem 0.9rem;
+}
+
+.icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.content {
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.content :global(strong) {
+  font-weight: 700;
+}
+
+.info {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1e40af;
+}
+.info .icon { color: #3b82f6; }
+
+.warning {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+.warning .icon { color: #d97706; }
+
+.error {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+.error .icon { color: #dc2626; }
+
+.success {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #166534;
+}
+.success .icon { color: #16a34a; }

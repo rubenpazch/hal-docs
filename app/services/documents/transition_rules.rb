@@ -5,14 +5,15 @@ module Documents
     # Which statuses a document can transition to from each source status.
     # Terminal states (archivado, finalizado, anulado) have no outgoing transitions.
     TRANSITIONS = {
-      "registrado" => %w[en_proceso derivado anulado],
-      "en_proceso" => %w[derivado respondido devuelto finalizado anulado],
-      "derivado"   => %w[en_proceso devuelto finalizado anulado],
-      "respondido" => %w[finalizado archivado anulado],
-      "devuelto"   => %w[en_proceso anulado],
-      "archivado"  => [],
-      "finalizado" => [],
-      "anulado"    => []
+      "registrado"    => %w[en_proceso derivado anulado],
+      "en_proceso"    => %w[derivado para_despacho respondido devuelto finalizado anulado],
+      "derivado"      => %w[en_proceso devuelto finalizado anulado],
+      "para_despacho" => %w[en_proceso derivado devuelto anulado],
+      "respondido"    => %w[finalizado archivado anulado],
+      "devuelto"      => %w[en_proceso anulado],
+      "archivado"     => [],
+      "finalizado"    => [],
+      "anulado"       => []
     }.freeze
 
     # Maps [from_status, to_status] → DocumentFlow#action value.
@@ -26,7 +27,12 @@ module Documents
       %w[en_proceso devuelto]    => "devuelto",
       %w[en_proceso finalizado]  => "finalizado",
       %w[en_proceso anulado]     => "anulado",
-      %w[derivado en_proceso]    => "avance",
+      %w[en_proceso para_despacho] => "avance",
+      %w[para_despacho en_proceso] => "avance",
+      %w[para_despacho derivado]   => "derivado",
+      %w[para_despacho devuelto]   => "devuelto",
+      %w[para_despacho anulado]    => "anulado",
+      %w[derivado en_proceso]    => "recepcionado",
       %w[derivado devuelto]      => "devuelto",
       %w[derivado finalizado]    => "finalizado",
       %w[derivado anulado]       => "anulado",

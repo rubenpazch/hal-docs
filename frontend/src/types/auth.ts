@@ -7,6 +7,7 @@ export interface User {
   dni?: string
   cargo?: string
   area?: string
+  area_name?: string
   area_id?: number
   telefono?: string
   role: 'admin' | 'manager' | 'staff'

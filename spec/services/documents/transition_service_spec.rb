@@ -85,6 +85,83 @@ RSpec.describe Documents::TransitionService do
     end
   end
 
+  describe ".call — with task_type (proveído)" do    subject(:result) do
+      described_class.call(
+        document:     document,
+        to_status:    "derivado",
+        performed_by: user,
+        to_area_id:   other_area.id,
+        task_type:    "para_vb"
+      )
+    end
+
+    it "stores the task_type on the flow record" do
+      flow = result.document.document_flows.last
+      expect(flow.task_type).to eq("para_vb")
+    end
+
+    it "leaves task_type nil when not provided" do
+      res = described_class.call(document: document, to_status: "en_proceso", performed_by: user)
+      expect(res.document.document_flows.last.task_type).to be_nil
+    end
+
+    it "treats a blank task_type as nil" do
+      res = described_class.call(
+        document: document, to_status: "derivado", performed_by: user,
+        to_area_id: other_area.id, task_type: ""
+      )
+      expect(res.document.document_flows.last.task_type).to be_nil
+    end
+  end
+
+  describe ".call — reception (derivado → en_proceso)" do
+    before { force_status(document, "derivado") }
+
+    subject(:result) do
+      described_class.call(document: document, to_status: "en_proceso", performed_by: user)
+    end
+
+    it { is_expected.to be_success }
+
+    it "records the flow action as 'recepcionado'" do
+      flow = result.document.document_flows.last
+      expect(flow.action).to eq("recepcionado")
+    end
+
+    it "stamps accepted_at on the document" do
+      expect(result.document.accepted_at).to be_present
+    end
+  end
+
+  describe ".call — derivation resets accepted_at" do
+    it "clears a previous accepted_at when the document is re-derived" do
+      document.update_columns(status: Document.statuses[:en_proceso], accepted_at: Time.current)
+      result = described_class.call(
+        document: document, to_status: "derivado", performed_by: user, to_area_id: other_area.id
+      )
+      expect(result).to be_success
+      expect(result.document.accepted_at).to be_nil
+    end
+  end
+
+  describe ".call — despacho flow (en_proceso → para_despacho → derivado)" do
+    it "allows en_proceso → para_despacho" do
+      force_status(document, "en_proceso")
+      result = described_class.call(document: document, to_status: "para_despacho", performed_by: user)
+      expect(result).to be_success
+      expect(result.document.status).to eq("para_despacho")
+    end
+
+    it "allows para_despacho → derivado with a destination area" do
+      force_status(document, "para_despacho")
+      result = described_class.call(
+        document: document, to_status: "derivado", performed_by: user, to_area_id: other_area.id
+      )
+      expect(result).to be_success
+      expect(result.document.status).to eq("derivado")
+    end
+  end
+
   describe ".call — anulado from any active status" do
     %w[registrado en_proceso derivado respondido devuelto].each do |from|
       it "allows anulado from #{from}" do

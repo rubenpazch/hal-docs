@@ -3,6 +3,7 @@ import { User, Building2, Calendar, Paperclip, ArrowRight } from 'lucide-react'
 import { formatDistanceToNow, differenceInDays, parseISO, format } from 'date-fns'
 import { es } from 'date-fns/locale'
 import type { Document, DocumentPriority, DocumentStatus } from '@/types/document'
+import { getInitials } from '@/lib/utils'
 import styles from './DocumentCard.module.css'
 
 // ── Label maps ─────────────────────────────────────────────────────────
@@ -10,6 +11,7 @@ const STATUS_LABEL: Record<DocumentStatus, string> = {
   registrado: 'Registrado',
   en_proceso: 'En Proceso',
   derivado:   'Derivado',
+  para_despacho: 'Para Despacho',
   respondido: 'Respondido',
   archivado:  'Archivado',
   anulado:    'Anulado',
@@ -21,6 +23,7 @@ const STATUS_CLASS: Record<DocumentStatus, string> = {
   registrado: styles.statusRegistrado,
   en_proceso: styles.statusEnProceso,
   derivado:   styles.statusDerivado,
+  para_despacho: styles.statusEnProceso,
   respondido: styles.statusRespondido,
   archivado:  styles.statusArchivado,
   anulado:    styles.statusAnulado,
@@ -73,12 +76,7 @@ interface Props {
 }
 
 export default function DocumentCard({ document: doc }: Props) {
-  const initials = doc.created_by.full_name
-    .split(' ')
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join('')
-    .toUpperCase()
+  const initials = getInitials(doc.created_by.full_name)
 
   const createdAgo = formatDistanceToNow(parseISO(doc.created_at), {
     addSuffix: true,

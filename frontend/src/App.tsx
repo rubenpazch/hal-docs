@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { lazy, Suspense } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'sonner'
 import LoginPage from '@/pages/auth/LoginPage'
@@ -8,6 +9,8 @@ import UserFormPage from '@/pages/users/UserFormPage'
 import NewDocumentPage from '@/pages/documents/NewDocumentPage'
 import ArchivosPage from '@/pages/documents/ArchivosPage'
 import NuevoArchivoPage from '@/pages/documents/NuevoArchivoPage'
+// Lazy — pulls in pdfjs (heavy), only needed when actually signing.
+const SignDocumentPage = lazy(() => import('@/pages/documents/SignDocumentPage'))
 import TramitesPage from '@/pages/tramites/TramitesPage'
 import TramiteDetailPage from '@/pages/tramites/TramiteDetailPage'
 import MisTramitesPage from '@/pages/tramites/MisTramitesPage'
@@ -23,8 +26,15 @@ import FlujoDOcumentarioPage from '@/pages/documents/FlujoDOcumentarioPage'
 import AdminMesaVirtualPage from '@/pages/admin/AdminMesaVirtualPage'
 import AdminMesaVirtualDetailPage from '@/pages/admin/AdminMesaVirtualDetailPage'
 import AccesosPage from '@/pages/admin/AccesosPage'
+import AccesosInfoPage from '@/pages/admin/AccesosInfoPage'
+import AccesosEjemplosPage from '@/pages/admin/AccesosEjemplosPage'
+import TramiteAccionesInfoPage from '@/pages/admin/TramiteAccionesInfoPage'
 import BandejaDerivadosPage from '@/pages/bandeja/BandejaDerivadosPage'
+import MiBandejaPage from '@/pages/bandeja/MiBandejaPage'
+import MisDelegacionesPage from '@/pages/delegaciones/MisDelegacionesPage'
 import ProfilePage from '@/pages/profile/ProfilePage'
+import ConfiguracionPage from '@/pages/configuracion/ConfiguracionPage'
+import VerificarPage from '@/pages/verificar/VerificarPage'
 import ProtectedRoute from '@/components/ProtectedRoute'
 import AppLayout from '@/components/layout/AppLayout/AppLayout'
 
@@ -50,6 +60,21 @@ export default function App() {
           <Route path="/mesa-virtual/consulta" element={<ConsultaTramitesPage />} />
           <Route path="/mesa-virtual/como-funciona" element={<ComoFuncionaPage />} />
 
+          {/* ── Public document verification (QR target) ───────── */}
+          <Route path="/verificar/:id" element={<VerificarPage />} />
+
+          {/* ── Full-screen document signing (auth, opened in a new tab) ── */}
+          <Route element={<ProtectedRoute />}>
+            <Route
+              path="/documentos/:id/firmar"
+              element={
+                <Suspense fallback={null}>
+                  <SignDocumentPage />
+                </Suspense>
+              }
+            />
+          </Route>
+
           {/* ── Internal system (auth required — all roles) ───────── */}
           <Route element={<ProtectedRoute />}>
             <Route element={<AppLayout />}>
@@ -64,6 +89,8 @@ export default function App() {
               <Route path="/mis-certificados" element={<CertificatesPage />} />
               <Route path="/mis-certificados/nuevo" element={<UploadCertificatePage />} />
               <Route path="/bandeja/derivados" element={<BandejaDerivadosPage />} />
+              <Route path="/bandeja/mi-bandeja" element={<MiBandejaPage />} />
+              <Route path="/bandeja/encargaturas" element={<MisDelegacionesPage />} />
               <Route path="/mi-perfil" element={<ProfilePage />} />
             </Route>
           </Route>
@@ -80,6 +107,10 @@ export default function App() {
               <Route path="/admin/mesa-virtual" element={<AdminMesaVirtualPage />} />
               <Route path="/admin/mesa-virtual/:id" element={<AdminMesaVirtualDetailPage />} />
               <Route path="/admin/accesos" element={<AccesosPage />} />
+              <Route path="/admin/accesos/como-funciona" element={<AccesosInfoPage />} />
+              <Route path="/admin/accesos/ejemplos" element={<AccesosEjemplosPage />} />
+              <Route path="/admin/accesos/acciones" element={<TramiteAccionesInfoPage />} />
+              <Route path="/configuracion" element={<ConfiguracionPage />} />
             </Route>
           </Route>
 

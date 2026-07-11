@@ -17,7 +17,7 @@ RSpec.describe Document, type: :model do
 
   # Enums
   it { is_expected.to define_enum_for(:priority).with_values(baja: 0, media: 1, alta: 2, urgente: 3) }
-  it { is_expected.to define_enum_for(:status).with_values(registrado: 0, en_proceso: 1, derivado: 2, respondido: 3, archivado: 4, anulado: 5, devuelto: 6, finalizado: 7) }
+  it { is_expected.to define_enum_for(:status).with_values(registrado: 0, en_proceso: 1, derivado: 2, respondido: 3, archivado: 4, anulado: 5, devuelto: 6, finalizado: 7, para_despacho: 8) }
   it { is_expected.to define_enum_for(:direction).with_values(entrada: 0, interno: 1, salida: 2) }
   it { is_expected.to define_enum_for(:access_level).with_values(publico: 0, interno_area: 1, reservado: 2, confidencial: 3) }
 

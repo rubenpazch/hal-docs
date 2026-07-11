@@ -11,7 +11,6 @@ import { toast } from 'sonner'
 import api from '@/lib/api'
 import type { Archivo, ArchivosResponse, ArchivosMeta } from '@/types/archivo'
 import PreviewModal from '@/components/archivos/PreviewModal'
-import SignModal from '@/components/archivos/SignModal'
 import BundlePanel from '@/components/archivos/BundlePanel'
 import styles from './ArchivosPage.module.css'
 
@@ -52,7 +51,6 @@ export default function ArchivosPage() {
 
   const [searchInput, setSearchInput] = useState(q)
   const [previewArchivo, setPreviewArchivo] = useState<Archivo | null>(null)
-  const [signArchivo, setSignArchivo]       = useState<Archivo | null>(null)
   const [showBundles, setShowBundles]       = useState(false)
   const [selectedIds, setSelectedIds]       = useState<Set<number>>(new Set())
 
@@ -100,8 +98,11 @@ export default function ArchivosPage() {
       toast.success('Archivo eliminado')
       qc.invalidateQueries({ queryKey: ['archivos'] })
     },
-    onError: (err: any) =>
-      toast.error(err?.response?.data?.error ?? 'No se pudo eliminar'),
+    onError: (err: unknown) =>
+      toast.error(
+        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
+          'No se pudo eliminar',
+      ),
   })
 
   const archivos = data?.archivos ?? []
@@ -113,7 +114,8 @@ export default function ArchivosPage() {
   const toggleSelect = (id: number) =>
     setSelectedIds((prev) => {
       const next = new Set(prev)
-      next.has(id) ? next.delete(id) : next.add(id)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
       return next
     })
 
@@ -292,11 +294,11 @@ export default function ArchivosPage() {
                             </button>
 
                             {/* Sign */}
-                            {a.estado === 'borrador' && (
+                            {a.file?.content_type === 'application/pdf' && (
                               <button
                                 className={`${styles.btnIcon} ${styles.btnSign}`}
-                                title="Firmar"
-                                onClick={() => setSignArchivo(a)}
+                                title={a.estado === 'firmado' ? 'Firmar de nuevo' : 'Firmar'}
+                                onClick={() => window.open(`/documentos/${a.id}/firmar`, '_blank', 'noopener')}
                               >
                                 <PenLine size={13} />
                               </button>
@@ -396,9 +398,6 @@ export default function ArchivosPage() {
       {/* Modals */}
       {previewArchivo && (
         <PreviewModal archivo={previewArchivo} onClose={() => setPreviewArchivo(null)} />
-      )}
-      {signArchivo && (
-        <SignModal archivo={signArchivo} onClose={() => setSignArchivo(null)} />
       )}
     </div>
   )

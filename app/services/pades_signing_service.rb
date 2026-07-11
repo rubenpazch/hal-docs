@@ -37,7 +37,8 @@ class PadesSigningService
   end
 
   def initialize(file_data:, p12_data:, password:, include_chain: true,
-                 signature_page: nil, signature_x: nil, signature_y: nil)
+                 signature_page: nil, signature_x: nil, signature_y: nil,
+                 appearance: nil)
     @file_data      = file_data
     @p12_data       = p12_data
     @password       = password.to_s
@@ -45,6 +46,7 @@ class PadesSigningService
     @signature_page = signature_page
     @signature_x    = signature_x
     @signature_y    = signature_y
+    @appearance     = appearance
   end
 
   def call
@@ -84,14 +86,14 @@ class PadesSigningService
   # Falls back to an invisible (zero-rect) widget if appearance drawing fails.
   def build_signature_field(doc, cert)
     form      = doc.acro_form(create: true)
-    sig_field = form.create_signature_field("Firma1")
+    sig_field = form.create_signature_field(next_field_name(form))
 
     if positioned?
-      page_idx = [(@signature_page.to_i - 1), 0].max
+      page_idx = [ (@signature_page.to_i - 1), 0 ].max
       page     = doc.pages[page_idx] || doc.pages.first
 
       x0, y0 = pdf_coordinates(page)
-      widget  = sig_field.create_widget(page, Rect: [x0, y0, x0 + SIG_WIDTH, y0 + SIG_HEIGHT])
+      widget  = sig_field.create_widget(page, Rect: [ x0, y0, x0 + sig_width, y0 + sig_height ])
 
       begin
         attach_appearance(doc, widget, cert)
@@ -101,7 +103,7 @@ class PadesSigningService
       end
     else
       # Invisible signature: zero-size rect on the first page.
-      sig_field.create_widget(doc.pages.first, Rect: [0, 0, 0, 0])
+      sig_field.create_widget(doc.pages.first, Rect: [ 0, 0, 0, 0 ])
     end
 
     sig_field
@@ -111,6 +113,20 @@ class PadesSigningService
     @signature_page && @signature_x && @signature_y
   end
 
+  # Picks a unique signature field name so a document can be signed more than once
+  # (each additional PAdES signature is added incrementally without invalidating
+  # the previous ones).
+  def next_field_name(form)
+    index = form.each_field.count { |f| f.field_type == :Sig } + 1
+    index += 1 while form.field_by_name("Firma#{index}")
+    "Firma#{index}"
+  end
+
+  # Width/height of the visible box — taken from the appearance when present,
+  # otherwise the built-in defaults.
+  def sig_width  = @appearance&.width  || SIG_WIDTH
+  def sig_height = @appearance&.height || SIG_HEIGHT
+
   # Converts percentage-based coordinates (0–100 from top-left of page) to
   # PDF point coordinates (origin at bottom-left).
   def pdf_coordinates(page)
@@ -119,30 +135,42 @@ class PadesSigningService
 
     x0 = pw * (@signature_x.to_f / 100.0)
     # Percentage is measured from the top; PDF y-axis points upward.
-    y0 = ph * (1.0 - @signature_y.to_f / 100.0) - SIG_HEIGHT
+    y0 = ph * (1.0 - @signature_y.to_f / 100.0) - sig_height
 
-    [x0, y0]
+    [ x0, y0 ]
   end
 
-  # Draws a simple bordered box with the signer's CN and signing date.
+  # Draws the stamp appearance. Delegates to the configured SignatureAppearance
+  # when one is provided; otherwise falls back to a minimal built-in box. When the
+  # appearance is rotated, the XObject is painted in its horizontal content space
+  # and a rotation Matrix maps it into the (vertical) widget rectangle.
   def attach_appearance(doc, widget, cert)
-    w    = SIG_WIDTH
-    h    = SIG_HEIGHT
-    xobj = doc.add({ Type: :XObject, Subtype: :Form, BBox: [0, 0, w, h] })
-    c    = xobj.canvas
-    cn   = signer_cn(cert)
-
-    c.stroke_color("000000").line_width(0.5)
-     .rectangle(0.5, 0.5, w - 1, h - 1).stroke
-
-    c.font("Helvetica", size: 7).fill_color("000000")
-     .text("Firmado digitalmente por:", at: [4, h - 14])
-    c.font("Helvetica", size: 9)
-     .text(cn, at: [4, h - 28])
-    c.font("Helvetica", size: 7)
-     .text("Fecha: #{Time.current.strftime('%d/%m/%Y %H:%M')}", at: [4, h - 42])
+    if @appearance
+      xobj = doc.add({ Type: :XObject, Subtype: :Form,
+                       BBox: [ 0, 0, @appearance.content_width, @appearance.content_height ] })
+      xobj[:Matrix] = @appearance.matrix if @appearance.matrix
+      @appearance.render(xobj.canvas)
+    else
+      xobj = doc.add({ Type: :XObject, Subtype: :Form, BBox: [ 0, 0, SIG_WIDTH, SIG_HEIGHT ] })
+      draw_default_appearance(xobj.canvas, cert, SIG_WIDTH, SIG_HEIGHT)
+    end
 
     widget[:AP] = { N: xobj }
+  end
+
+  # Minimal built-in box used when no SignatureAppearance is supplied.
+  def draw_default_appearance(canvas, cert, w, h)
+    cn = signer_cn(cert)
+
+    canvas.stroke_color("000000").line_width(0.5)
+          .rectangle(0.5, 0.5, w - 1, h - 1).stroke
+
+    canvas.font("Helvetica", size: 7).fill_color("000000")
+          .text("Firmado digitalmente por:", at: [ 4, h - 14 ])
+    canvas.font("Helvetica", size: 9)
+          .text(cn, at: [ 4, h - 28 ])
+    canvas.font("Helvetica", size: 7)
+          .text("Fecha: #{Time.current.strftime('%d/%m/%Y %H:%M')}", at: [ 4, h - 42 ])
   end
 
   def signer_cn(cert)

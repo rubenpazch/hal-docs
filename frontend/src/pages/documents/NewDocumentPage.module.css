@@ -1,5 +1,31 @@
 .page {
-  max-width: 860px;
+  max-width: 1140px;
+}
+
+/* Two-column layout: form + sticky summary */
+.layout {
+  display: flex;
+  gap: 1.25rem;
+  align-items: flex-start;
+}
+
+.formCol {
+  flex: 1;
+  min-width: 0;
+}
+
+.summaryCol {
+  width: 300px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 900px) {
+  .layout {
+    flex-direction: column;
+  }
+  .summaryCol {
+    width: 100%;
+  }
 }
 
 /* Page header */
@@ -48,7 +74,6 @@
   background: #fff;
   border: 1px solid #e5e7eb;
   border-radius: 14px;
-  overflow: hidden;
 }
 
 .cardSection {
@@ -228,6 +253,46 @@
   background: #fee2e2;
 }
 
+.primaryTag {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #b45309;
+  background: #fef3c7;
+  border-radius: 4px;
+  padding: 1px 6px;
+  vertical-align: middle;
+}
+
+.starBtn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #d1d5db;
+  padding: 3px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  transition: color 0.15s, background 0.15s;
+  flex-shrink: 0;
+}
+
+.starBtn:hover {
+  color: #d97706;
+  background: #fef3c7;
+}
+
+.starBtn[data-active='true'] {
+  color: #d97706;
+}
+
+.starBtn[data-active='true'] svg {
+  fill: #f59e0b;
+}
+
 /* Footer actions */
 .cardFooter {
   display: flex;
@@ -237,6 +302,7 @@
   padding: 18px 28px;
   background: #f9fafb;
   border-top: 1px solid #e5e7eb;
+  border-radius: 0 0 14px 14px;
 }
 
 .btnSecondary {
@@ -364,7 +430,8 @@
   border-radius: 10px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
   z-index: 50;
-  overflow: hidden;
+  max-height: 280px;
+  overflow-y: auto;
 }
 
 .archivoOption {

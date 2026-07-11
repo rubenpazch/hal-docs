@@ -1,3 +1,4 @@
+import Badge from '../Badge/Badge'
 import styles from './StatusBadge.module.css'
 
 // ── Document statuses ──────────────────────────────────────────────────────
@@ -5,6 +6,7 @@ const DOCUMENT_LABEL: Record<string, string> = {
   registrado: 'Registrado',
   en_proceso: 'En Proceso',
   derivado:   'Derivado',
+  para_despacho: 'Para Despacho',
   respondido: 'Respondido',
   archivado:  'Archivado',
   anulado:    'Anulado',
@@ -45,12 +47,11 @@ function labelFor(status: string, variant: Variant): string {
 export default function StatusBadge({ status, variant = 'document', className }: Props) {
   const label = labelFor(status, variant)
   return (
-    <span
-      className={`${styles.badge} ${className ?? ''}`}
+    <Badge
+      label={label}
+      className={`${styles.status} ${className ?? ''}`.trim()}
       data-status={status}
       data-variant={variant}
-    >
-      {label}
-    </span>
+    />
   )
 }

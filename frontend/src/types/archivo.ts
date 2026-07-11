@@ -5,6 +5,7 @@ export interface ArchivoFile {
   content_type: string
   byte_size: number
   url: string
+  view_url?: string
 }
 
 export interface Archivo {

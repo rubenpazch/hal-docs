@@ -20,6 +20,7 @@ import { format, parseISO, differenceInDays } from 'date-fns'
 import { es } from 'date-fns/locale'
 import api from '@/lib/api'
 import type { AttachmentUrl, Document, DocumentPriority, DocumentStatus } from '@/types/document'
+import DocumentActions from '@/components/DocumentActions/DocumentActions'
 import styles from './TramiteDetailPage.module.css'
 
 // ── Label maps ─────────────────────────────────────────────────────────
@@ -27,6 +28,7 @@ const STATUS_LABEL: Record<DocumentStatus, string> = {
   registrado: 'Registrado',
   en_proceso: 'En Proceso',
   derivado:   'Derivado',
+  para_despacho: 'Para Despacho',
   respondido: 'Respondido',
   archivado:  'Archivado',
   anulado:    'Anulado',
@@ -38,6 +40,7 @@ const STATUS_CLASS: Record<DocumentStatus, string> = {
   registrado: styles.statusRegistrado,
   en_proceso: styles.statusEnProceso,
   derivado:   styles.statusDerivado,
+  para_despacho: styles.statusEnProceso,
   respondido: styles.statusRespondido,
   archivado:  styles.statusArchivado,
   anulado:    styles.statusAnulado,
@@ -236,6 +239,72 @@ export default function TramiteDetailPage() {
 
   const dueDateStatus = doc.due_date ? dueDateState(doc.due_date) : null
 
+  // Adjuntos unificados: subidas directas + documentos vinculados del repositorio.
+  // El primero es el "documento principal"; el resto son adjuntos.
+  const adjuntos: { key: string; name: string; meta: string; preview: AttachmentUrl | null }[] = [
+    ...doc.attachments_urls.map((att) => ({
+      key: `att-${att.id}`,
+      name: att.filename,
+      meta: `${att.content_type} · ${fileSize(att.byte_size)}`,
+      preview: att as AttachmentUrl,
+    })),
+    ...doc.archivos.map((arch) => ({
+      key: `arch-${arch.id}`,
+      name: arch.nombre,
+      meta: `${arch.document_type_name}${arch.file ? ` · ${fileSize(arch.file.byte_size)}` : ''} · ${
+        arch.estado === 'firmado' ? 'Firmado' : 'Borrador'
+      } · Repositorio`,
+      preview: arch.file
+        ? {
+            id: arch.id,
+            filename: arch.file.filename,
+            content_type: arch.file.content_type,
+            byte_size: arch.file.byte_size,
+            url: arch.file.url,
+          }
+        : null,
+    })),
+  ]
+  // El principal es el adjunto marcado (primary_attachment_id); si no, el primero.
+  const primaryKey =
+    doc.primary_attachment_id != null ? `att-${doc.primary_attachment_id}` : null
+  const principalIndex = primaryKey ? adjuntos.findIndex((a) => a.key === primaryKey) : -1
+  const principalPos = principalIndex >= 0 ? principalIndex : 0
+  const principal = adjuntos[principalPos]
+  const otrosAdjuntos = adjuntos.filter((_, i) => i !== principalPos)
+
+  const renderAdjunto = (item: { key: string; name: string; meta: string; preview: AttachmentUrl | null }) => (
+    <li key={item.key} className={styles.attachmentItem}>
+      <div className={styles.attachmentIcon}>
+        <FileText size={16} />
+      </div>
+      <div className={styles.attachmentInfo}>
+        <span className={styles.attachmentName}>{item.name}</span>
+        <span className={styles.attachmentMeta}>{item.meta}</span>
+      </div>
+      {item.preview && (
+        <div className={styles.attachmentBtns}>
+          <button
+            className={styles.attBtn}
+            title="Vista previa"
+            onClick={() => setPreviewAttachment(item.preview)}
+          >
+            <Eye size={14} />
+          </button>
+          <a
+            href={item.preview.url}
+            target="_blank"
+            rel="noreferrer"
+            className={styles.attBtn}
+            title="Abrir en nueva pestaña"
+          >
+            <ExternalLink size={14} />
+          </a>
+        </div>
+      )}
+    </li>
+  )
+
   return (
     <div className={styles.page}>
       <PageHeader onBack={() => navigate(-1)} />
@@ -325,6 +394,9 @@ export default function TramiteDetailPage() {
         {/* ── Right column ── */}
         <div className={styles.sideCol}>
 
+          {/* Actions */}
+          <DocumentActions doc={doc} />
+
           {/* Registered by */}
           <section className={styles.card}>
             <h2 className={styles.cardTitle}>
@@ -343,46 +415,28 @@ export default function TramiteDetailPage() {
           <section className={styles.card}>
             <h2 className={styles.cardTitle}>
               <Paperclip size={15} /> Adjuntos
-              {doc.attachments_urls.length > 0 && (
-                <span className={styles.attachmentCount}>{doc.attachments_urls.length}</span>
+              {adjuntos.length > 0 && (
+                <span className={styles.attachmentCount}>{adjuntos.length}</span>
               )}
             </h2>
-            {doc.attachments_urls.length === 0 ? (
+            {adjuntos.length === 0 ? (
               <p className={styles.emptyAttachments}>Sin archivos adjuntos</p>
             ) : (
-              <ul className={styles.attachmentList}>
-                {doc.attachments_urls.map((att) => (
-                  <li key={att.id} className={styles.attachmentItem}>
-                    <div className={styles.attachmentIcon}>
-                      <FileText size={16} />
-                    </div>
-                    <div className={styles.attachmentInfo}>
-                      <span className={styles.attachmentName}>{att.filename}</span>
-                      <span className={styles.attachmentMeta}>
-                        {att.content_type} · {fileSize(att.byte_size)}
-                      </span>
-                    </div>
-                    <div className={styles.attachmentBtns}>
-                      <button
-                        className={styles.attBtn}
-                        title="Vista previa"
-                        onClick={() => setPreviewAttachment(att)}
-                      >
-                        <Eye size={14} />
-                      </button>
-                      <a
-                        href={att.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className={styles.attBtn}
-                        title="Abrir en nueva pestaña"
-                      >
-                        <ExternalLink size={14} />
-                      </a>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <p className={styles.attachmentGroupLabel}>Documento principal</p>
+                <ul className={styles.attachmentList}>{renderAdjunto(principal)}</ul>
+
+                {otrosAdjuntos.length > 0 && (
+                  <>
+                    <p className={styles.attachmentGroupLabel}>
+                      Adjuntos ({otrosAdjuntos.length})
+                    </p>
+                    <ul className={styles.attachmentList}>
+                      {otrosAdjuntos.map(renderAdjunto)}
+                    </ul>
+                  </>
+                )}
+              </>
             )}
           </section>
 

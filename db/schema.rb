@@ -10,9 +10,20 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_06_21_000006) do
+ActiveRecord::Schema[8.1].define(version: 2026_07_11_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+  enable_extension "pg_trgm"
+
+  create_table "action_permissions", force: :cascade do |t|
+    t.string "action_key", null: false
+    t.boolean "allowed", default: false, null: false
+    t.datetime "created_at", null: false
+    t.string "subject_key", null: false
+    t.string "subject_type", null: false
+    t.datetime "updated_at", null: false
+    t.index ["subject_type", "subject_key", "action_key"], name: "index_action_permissions_on_subject_and_action", unique: true
+  end
 
   create_table "active_storage_attachments", force: :cascade do |t|
     t.bigint "blob_id", null: false
@@ -55,6 +66,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_06_21_000006) do
     t.bigint "uploader_id", null: false
     t.index ["document_type_id"], name: "index_archivos_on_document_type_id"
     t.index ["estado"], name: "index_archivos_on_estado"
+    t.index ["nombre"], name: "idx_archivos_nombre_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["uploader_id"], name: "index_archivos_on_uploader_id"
   end
 
@@ -96,6 +108,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_06_21_000006) do
     t.index ["document_bundle_id"], name: "index_bundle_archivos_on_document_bundle_id"
   end
 
+  create_table "delegations", force: :cascade do |t|
+    t.boolean "can_sign", default: false, null: false
+    t.datetime "created_at", null: false
+    t.bigint "encargado_id", null: false
+    t.datetime "ends_at", null: false
+    t.text "reason"
+    t.datetime "starts_at", null: false
+    t.bigint "titular_id", null: false
+    t.datetime "updated_at", null: false
+    t.index ["encargado_id", "starts_at", "ends_at"], name: "index_delegations_on_encargado_id_and_starts_at_and_ends_at"
+    t.index ["encargado_id"], name: "index_delegations_on_encargado_id"
+    t.index ["titular_id", "starts_at", "ends_at"], name: "index_delegations_on_titular_id_and_starts_at_and_ends_at"
+    t.index ["titular_id"], name: "index_delegations_on_titular_id"
+  end
+
   create_table "digital_certificates", force: :cascade do |t|
     t.string "alias_name", null: false
     t.datetime "created_at", null: false
@@ -128,6 +155,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_06_21_000006) do
     t.index ["document_id"], name: "index_document_archivos_on_document_id"
   end
 
+  create_table "document_assignments", force: :cascade do |t|
+    t.bigint "area_id", null: false
+    t.datetime "assigned_at", null: false
+    t.bigint "assigned_by_id"
+    t.bigint "assignee_id", null: false
+    t.datetime "completed_at"
+    t.datetime "created_at", null: false
+    t.bigint "document_id", null: false
+    t.text "notes"
+    t.integer "status", default: 0, null: false
+    t.string "task_type", default: "para_atencion", null: false
+    t.datetime "updated_at", null: false
+    t.index ["area_id"], name: "index_document_assignments_on_area_id"
+    t.index ["assigned_by_id"], name: "index_document_assignments_on_assigned_by_id"
+    t.index ["assignee_id", "status"], name: "index_document_assignments_on_assignee_id_and_status"
+    t.index ["assignee_id"], name: "index_document_assignments_on_assignee_id"
+    t.index ["document_id", "status"], name: "index_document_assignments_on_document_id_and_status"
+    t.index ["document_id"], name: "index_document_assignments_on_document_id"
+  end
+
   create_table "document_bundles", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.bigint "creator_id", null: false
@@ -146,12 +193,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_06_21_000006) do
     t.text "observations"
     t.datetime "performed_at", null: false
     t.bigint "performed_by_id", null: false
+    t.string "task_type"
     t.bigint "to_area_id"
     t.string "to_status"
     t.datetime "updated_at", null: false
     t.index ["document_id"], name: "index_document_flows_on_document_id"
     t.index ["from_area_id"], name: "index_document_flows_on_from_area_id"
     t.index ["performed_by_id"], name: "index_document_flows_on_performed_by_id"
+    t.index ["task_type"], name: "index_document_flows_on_task_type"
     t.index ["to_area_id"], name: "index_document_flows_on_to_area_id"
   end
 
@@ -168,12 +217,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_06_21_000006) do
   end
 
   create_table "documents", force: :cascade do |t|
+    t.datetime "accepted_at"
     t.integer "access_level", default: 0, null: false
     t.bigint "area_id"
     t.string "attachment_checksum"
     t.string "author_initials"
     t.datetime "created_at", null: false
     t.bigint "created_by_id", null: false
+    t.bigint "current_assignee_id"
     t.integer "direction", default: 0, null: false
     t.string "document_number"
     t.bigint "document_type_id", null: false
@@ -181,6 +232,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_06_21_000006) do
     t.integer "folio_count"
     t.text "observations"
     t.boolean "outside_hours", default: false, null: false
+    t.bigint "primary_attachment_id"
     t.integer "priority", default: 1, null: false
     t.datetime "received_at"
     t.string "recipient", null: false
@@ -192,10 +244,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_06_21_000006) do
     t.datetime "updated_at", null: false
     t.index ["area_id"], name: "index_documents_on_area_id"
     t.index ["created_by_id"], name: "index_documents_on_created_by_id"
+    t.index ["current_assignee_id"], name: "index_documents_on_current_assignee_id"
+    t.index ["document_number"], name: "idx_documents_docnum_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["document_number"], name: "index_documents_on_document_number", unique: true, where: "(document_number IS NOT NULL)"
     t.index ["document_type_id"], name: "index_documents_on_document_type_id"
     t.index ["priority"], name: "index_documents_on_priority"
+    t.index ["recipient"], name: "idx_documents_recipient_trgm", opclass: :gin_trgm_ops, using: :gin
+    t.index ["sender"], name: "idx_documents_sender_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["status"], name: "index_documents_on_status"
+    t.index ["subject"], name: "idx_documents_subject_trgm", opclass: :gin_trgm_ops, using: :gin
   end
 
   create_table "jwt_denylists", force: :cascade do |t|
@@ -213,6 +270,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_06_21_000006) do
     t.string "role", null: false
     t.datetime "updated_at", null: false
     t.index ["role", "page_key"], name: "index_role_permissions_on_role_and_page_key", unique: true
+  end
+
+  create_table "signature_settings", force: :cascade do |t|
+    t.string "accent_color", default: "#1e3a8a", null: false
+    t.string "bg_color", default: "#ffffff", null: false
+    t.datetime "created_at", null: false
+    t.jsonb "fields", default: ["nombre", "dni", "cargo", "area", "fecha"], null: false
+    t.integer "height", default: 90, null: false
+    t.string "reason_text", default: "Firmado digitalmente", null: false
+    t.boolean "show_border", default: true, null: false
+    t.boolean "show_logo", default: false, null: false
+    t.boolean "show_qr", default: true, null: false
+    t.string "text_color", default: "#111827", null: false
+    t.datetime "updated_at", null: false
+    t.integer "width", default: 240, null: false
   end
 
   create_table "system_roles", force: :cascade do |t|
@@ -301,7 +373,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_06_21_000006) do
     t.datetime "updated_at", null: false
     t.index ["document_type_id"], name: "index_virtual_submissions_on_document_type_id"
     t.index ["status"], name: "index_virtual_submissions_on_status"
+    t.index ["subject"], name: "idx_vsub_subject_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["submitter_document"], name: "index_virtual_submissions_on_submitter_document"
+    t.index ["submitter_name"], name: "idx_vsub_name_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["to_area_id"], name: "index_virtual_submissions_on_to_area_id"
     t.index ["tracking_number"], name: "index_virtual_submissions_on_tracking_number", unique: true
   end
@@ -314,9 +388,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_06_21_000006) do
   add_foreign_key "area_memberships", "users"
   add_foreign_key "bundle_archivos", "archivos"
   add_foreign_key "bundle_archivos", "document_bundles"
+  add_foreign_key "delegations", "users", column: "encargado_id"
+  add_foreign_key "delegations", "users", column: "titular_id"
   add_foreign_key "digital_certificates", "users"
   add_foreign_key "document_archivos", "archivos"
   add_foreign_key "document_archivos", "documents"
+  add_foreign_key "document_assignments", "areas"
+  add_foreign_key "document_assignments", "documents"
+  add_foreign_key "document_assignments", "users", column: "assigned_by_id"
+  add_foreign_key "document_assignments", "users", column: "assignee_id"
   add_foreign_key "document_bundles", "users", column: "creator_id"
   add_foreign_key "document_flows", "areas", column: "from_area_id"
   add_foreign_key "document_flows", "areas", column: "to_area_id"
@@ -325,6 +405,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_06_21_000006) do
   add_foreign_key "documents", "areas"
   add_foreign_key "documents", "document_types"
   add_foreign_key "documents", "users", column: "created_by_id"
+  add_foreign_key "documents", "users", column: "current_assignee_id"
   add_foreign_key "users", "areas"
   add_foreign_key "virtual_submission_flows", "areas", column: "from_area_id"
   add_foreign_key "virtual_submission_flows", "areas", column: "to_area_id"

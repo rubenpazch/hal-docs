@@ -7,6 +7,10 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 import { ChevronRight, Save } from 'lucide-react'
 import api from '@/lib/api'
+import Button from '@/components/Button/Button'
+import TextField from '@/components/TextField/TextField'
+import Select from '@/components/Select/Select'
+import Textarea from '@/components/Textarea/Textarea'
 import type { Area, AreasResponse, AreaType } from '@/types/area'
 import styles from './AreaFormPage.module.css'
 
@@ -179,16 +183,12 @@ export default function AreaFormPage() {
           )}
 
           {/* Name */}
-          <div className={styles.field}>
-            <label>Nombre del Área <span className={styles.required}>*</span></label>
-            <input
-              type="text"
-              className={`${styles.input} ${errors.name ? styles.inputError : ''}`}
-              placeholder="Ej. Gerencia General, Recursos Humanos…"
-              {...register('name')}
-            />
-            {errors.name && <span className={styles.errorMsg}>{errors.name.message}</span>}
-          </div>
+          <TextField
+            label="Nombre del Área *"
+            placeholder="Ej. Gerencia General, Recursos Humanos…"
+            error={errors.name?.message}
+            {...register('name')}
+          />
 
           {/* Type selector */}
           <div className={styles.field}>
@@ -218,23 +218,19 @@ export default function AreaFormPage() {
           {/* Parent area + description (2 cols) */}
           <div className={styles.row}>
             <div className={styles.field}>
-              <label>Área Padre</label>
               <Controller
                 control={control}
                 name="parent_id"
                 render={({ field }) => (
-                  <select
-                    className={styles.select}
+                  <Select
+                    label="Área Padre"
+                    placeholder="— Sin área padre —"
+                    options={parentOptions.map((o) => ({ value: o.id, label: o.label }))}
                     value={field.value ?? ''}
                     onChange={(e) =>
                       field.onChange(e.target.value === '' ? null : Number(e.target.value))
                     }
-                  >
-                    <option value="">— Sin área padre —</option>
-                    {parentOptions.map((o) => (
-                      <option key={o.id} value={o.id}>{o.label}</option>
-                    ))}
-                  </select>
+                  />
                 )}
               />
               <span style={{ fontSize: 12, color: '#9ca3af' }}>
@@ -242,14 +238,11 @@ export default function AreaFormPage() {
               </span>
             </div>
 
-            <div className={styles.field}>
-              <label>Descripción</label>
-              <textarea
-                className={styles.textarea}
-                placeholder="Funciones u observaciones del área…"
-                {...register('description')}
-              />
-            </div>
+            <Textarea
+              label="Descripción"
+              placeholder="Funciones u observaciones del área…"
+              {...register('description')}
+            />
           </div>
 
           {/* Footer */}
@@ -257,16 +250,15 @@ export default function AreaFormPage() {
             <Link to="/gestion/areas" className={styles.btnCancel}>
               Cancelar
             </Link>
-            <button
+            <Button
               type="submit"
-              className={styles.btnSubmit}
-              disabled={isPending || isSubmitting}
+              icon={<Save size={15} />}
+              loading={isPending || isSubmitting}
             >
-              <Save size={15} />
               {isPending
                 ? isEditing ? 'Guardando…' : 'Creando…'
                 : isEditing ? 'Guardar cambios' : 'Crear Área'}
-            </button>
+            </Button>
           </div>
         </form>
       </div>

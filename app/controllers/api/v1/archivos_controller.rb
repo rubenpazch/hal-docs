@@ -1,9 +1,9 @@
 module Api
   module V1
     class ArchivosController < AuthenticatedController
-      before_action :set_archivo, only: [:show, :destroy, :sign]
+      before_action :set_archivo, only: [ :show, :destroy, :sign ]
 
-      ARCHIVO_INCLUDES = [:uploader, :document_type, :file_attachment, :file_blob].freeze
+      ARCHIVO_INCLUDES = [ :uploader, :document_type, :file_attachment, :file_blob ].freeze
 
       # GET /api/v1/archivos
       def index
@@ -19,8 +19,8 @@ module Api
 
         @total_count  = scope.count
         per_page      = 20
-        @current_page = [(params[:page] || 1).to_i, 1].max
-        @total_pages  = [(@total_count.to_f / per_page).ceil, 1].max
+        @current_page = [ (params[:page] || 1).to_i, 1 ].max
+        @total_pages  = [ (@total_count.to_f / per_page).ceil, 1 ].max
         @archivos     = scope.limit(per_page).offset((@current_page - 1) * per_page)
       end
 
@@ -57,7 +57,6 @@ module Api
       # POST /api/v1/archivos/:id/sign
       def sign
         authorize @archivo
-        return render json: { error: "El archivo ya está firmado" }, status: :unprocessable_entity if @archivo.firmado?
         return render json: { error: "La contraseña del certificado es obligatoria" }, status: :unprocessable_entity if params[:password].blank?
 
         certificate = current_user.digital_certificates.kept.find_by(is_default: true)
@@ -71,9 +70,13 @@ module Api
                         status: :unprocessable_entity
         end
 
-        file_data    = @archivo.file.download
+        # Preserve the pristine original the first time, then always sign from it so
+        # re-signing repositions the single signature instead of duplicating it.
+        ensure_source_file!
+        source       = @archivo.source_file
+        file_data    = source.download
         p12_data     = certificate.certificate_file.download
-        pdf_input    = @archivo.file.content_type == "application/pdf"
+        pdf_input    = source.content_type == "application/pdf"
 
         result = if pdf_input
           PadesSigningService.call(
@@ -82,7 +85,8 @@ module Api
             password:       params[:password],
             signature_page: params[:signature_page].presence&.to_i,
             signature_x:    params[:signature_x].presence&.to_f,
-            signature_y:    params[:signature_y].presence&.to_f
+            signature_y:    params[:signature_y].presence&.to_f,
+            appearance:     build_signature_appearance
           )
         else
           DocumentSigningService.call(
@@ -97,8 +101,7 @@ module Api
                         status: :unprocessable_entity
         end
 
-        original_name  = @archivo.file.filename.to_s
-        base_name      = File.basename(original_name, ".*")
+        base_name      = File.basename(source.filename.to_s, ".*")
         signed_name    = pdf_input ? "#{base_name}[FIRMADO].pdf" : "#{base_name}[FIRMADO].p7s"
         signed_content = pdf_input ? "application/pdf" : "application/pkcs7-signature"
 
@@ -121,6 +124,40 @@ module Api
 
       def set_archivo
         @archivo = Archivo.includes(*ARCHIVO_INCLUDES).find(params[:id])
+      end
+
+      # Snapshots the current (still unsigned) file as the pristine source the very
+      # first time the document is signed. Subsequent signs read from this source,
+      # so repositioning re-signs the original rather than an already-signed file.
+      def ensure_source_file!
+        return if @archivo.source_file.attached?
+
+        @archivo.source_file.attach(
+          io:           StringIO.new(@archivo.file.download),
+          filename:     @archivo.file.filename.to_s,
+          content_type: @archivo.file.content_type
+        )
+      end
+
+      # Builds the visible-stamp renderer from the global settings and the current
+      # signer's profile. Returns nil when no position was chosen (invisible sign).
+      def build_signature_appearance
+        return nil if params[:signature_page].blank?
+
+        SignatureAppearance.new(
+          setting:      SignatureSetting.instance,
+          signer_name:  current_user.full_name,
+          signer_dni:   current_user.dni,
+          signer_cargo: current_user.cargo,
+          signer_area:  current_user.area&.name || current_user[:area],
+          verify_url:   verification_url,
+          rotation:     params[:signature_rotation].to_i
+        )
+      end
+
+      def verification_url
+        base = ENV.fetch("APP_FRONTEND_URL", request.base_url)
+        "#{base}/verificar/#{@archivo.id}"
       end
 
       def archivo_params

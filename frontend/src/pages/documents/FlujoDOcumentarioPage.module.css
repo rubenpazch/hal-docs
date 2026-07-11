@@ -370,6 +370,89 @@
 
 .roleCheck { color: #10b981; flex-shrink: 0; margin-top: 1px; }
 
+/* ── Scenario cards ──────────────────────────────────────────────────── */
+.scenarioGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 1rem;
+}
+
+.scenarioCard {
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 1.1rem 1.2rem;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.scenarioTitle {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #111827;
+  margin: 0;
+}
+
+.scenarioSteps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.scenarioStep {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #3730a3;
+  background: #eef2ff;
+  border-radius: 6px;
+  padding: 0.15rem 0.45rem;
+}
+
+.scenarioArrow { color: #a5b4fc; }
+
+.scenarioMeta {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  border-top: 1px dashed #e5e7eb;
+  padding-top: 0.6rem;
+}
+
+.scenarioMeta > div {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.scenarioMeta dt {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: #9ca3af;
+}
+
+.scenarioMeta dd {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #374151;
+}
+
+.scenarioMeta code {
+  font-size: 0.75rem;
+  color: #475569;
+  background: #f1f5f9;
+  padding: 0.05rem 0.35rem;
+  border-radius: 4px;
+}
+
 /* ── Responsive ──────────────────────────────────────────────────────── */
 @media (max-width: 600px) {
   .mainPath { gap: 0.35rem; }

@@ -1,10 +1,16 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Search, Plus, Pencil, RotateCcw, Trash2, Users } from 'lucide-react'
+import { Search, Plus, Pencil, RotateCcw, Trash2, Users, ArrowUp, ArrowDown, SlidersHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
 import api from '@/lib/api'
 import ConfirmInline from '@/components/ConfirmInline/ConfirmInline'
+import Select from '@/components/Select/Select'
+import Combobox from '@/components/Combobox/Combobox'
+import Drawer from '@/components/Drawer/Drawer'
+import Pagination from '@/components/Pagination/Pagination'
+import type { PaginationMeta } from '@/types/document'
+import type { SystemRole } from '@/types/role'
 import styles from './UsersPage.module.css'
 
 // ── Types ──────────────────────────────────────────────────────────────
@@ -16,7 +22,7 @@ interface ApiUser {
   email: string
   dni: string
   telefono?: string
-  role: 'admin' | 'manager' | 'staff'
+  role: string
   area_id?: number
   area_name?: string
   is_active: boolean
@@ -31,9 +37,11 @@ const ROLE_BADGE: Record<string, string> = {
 }
 
 const ROLE_LABEL: Record<string, string> = {
-  admin:   'Admin',
-  manager: 'Gestor',
-  staff:   'Personal',
+  admin:          'Admin',
+  manager:        'Gestor',
+  staff:          'Personal',
+  mesa_de_partes: 'Mesa de Partes',
+  auditor:        'Auditor',
 }
 
 const POSITION_LABEL: Record<string, string> = {
@@ -60,20 +68,79 @@ function SkeletonRow() {
 
 // ── Main ───────────────────────────────────────────────────────────────
 export default function UsersPage() {
-  const [search, setSearch] = useState('')
+  const [searchParams, setSearchParams] = useSearchParams()
   const [confirmingId, setConfirmingId] = useState<number | null>(null)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const perPage = 15
+
+  // Estado derivado de la URL (fuente de verdad para paginación / filtros / orden)
+  const page = Math.max(1, Number(searchParams.get('page')) || 1)
+  const filterArea = searchParams.get('area') ?? ''
+  const filterCargo = searchParams.get('cargo') ?? ''
+  const filterRole = searchParams.get('role') ?? ''
+  const filterEstado = searchParams.get('estado') ?? ''
+  const sortDir: 'asc' | 'desc' = searchParams.get('sort') === 'desc' ? 'desc' : 'asc'
+  const urlSearch = searchParams.get('q') ?? ''
 
   const queryClient = useQueryClient()
 
-  const { data: usersData, isLoading } = useQuery({
-    queryKey: ['users', search],
-    queryFn: async () => {
-      const params = search
-        ? { q: { nombre_or_apellido_or_email_cont: search } }
-        : {}
-      const res = await api.get<{ users: ApiUser[] }>('/users', { params })
-      return res.data.users
+  // Actualiza los query params de la URL (elimina los vacíos; por defecto vuelve a page 1)
+  const patchParams = useCallback(
+    (updates: Record<string, string | number | null>, resetPage = true) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          Object.entries(updates).forEach(([k, v]) => {
+            if (v === null || v === '' || v === undefined) next.delete(k)
+            else next.set(k, String(v))
+          })
+          if (resetPage) next.delete('page')
+          return next
+        },
+        { replace: false },
+      )
     },
+    [setSearchParams],
+  )
+
+  // Búsqueda con debounce → URL (?q=)
+  const [search, setSearch] = useState(urlSearch)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (search !== urlSearch) patchParams({ q: search || null })
+    }, 350)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search])
+  // Sincroniza el input si la URL cambia por navegación (atrás/adelante)
+  useEffect(() => {
+    setSearch(urlSearch)
+  }, [urlSearch])
+
+  // Áreas y roles para los filtros (opciones)
+  const { data: areasData } = useQuery({
+    queryKey: ['areas', 'options'],
+    queryFn: async () =>
+      (await api.get<{ areas: { id: number; name: string }[] }>('/areas')).data.areas,
+  })
+  const { data: rolesData } = useQuery({
+    queryKey: ['system-roles'],
+    queryFn: async () => (await api.get<SystemRole[]>('/system_roles')).data,
+  })
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['users', urlSearch, filterArea, filterCargo, filterRole, filterEstado, sortDir, page],
+    queryFn: async () => {
+      const params: Record<string, unknown> = { page, per_page: perPage, sort_dir: sortDir }
+      if (urlSearch) params.q = { nombre_or_apellido_or_email_cont: urlSearch }
+      if (filterArea) params.area_id = filterArea
+      if (filterCargo) params.cargo = filterCargo
+      if (filterRole) params.role = filterRole
+      if (filterEstado) params.estado = filterEstado
+      const res = await api.get<{ users: ApiUser[]; meta: PaginationMeta }>('/users', { params })
+      return res.data
+    },
+    placeholderData: (prev) => prev,
   })
 
   const deactivateMutation = useMutation({
@@ -95,7 +162,17 @@ export default function UsersPage() {
     onError: () => toast.error('No se pudo reactivar el usuario'),
   })
 
-  const users = usersData ?? []
+  const users = data?.users ?? []
+  const meta = data?.meta
+  const total = meta?.total ?? 0
+
+  // Opciones de filtro
+  const areaOptions = (Array.isArray(areasData) ? areasData : []).map((a) => ({ value: String(a.id), label: a.name }))
+  const roleOptions = (Array.isArray(rolesData) ? rolesData : []).map((r) => ({ value: r.name, label: r.display_name }))
+
+  const activeFilterCount = [filterArea, filterCargo, filterRole, filterEstado].filter(Boolean).length
+  const hasFilters = activeFilterCount > 0
+  const clearFilters = () => patchParams({ area: null, cargo: null, role: null, estado: null })
 
   return (
     <div className={styles.page}>
@@ -106,7 +183,7 @@ export default function UsersPage() {
           <p>
             {isLoading
               ? 'Cargando...'
-              : `${users.length} usuario${users.length !== 1 ? 's' : ''} registrado${users.length !== 1 ? 's' : ''}`}
+              : `${total} usuario${total !== 1 ? 's' : ''}${hasFilters || urlSearch ? ' (filtrados)' : ' registrados'}`}
           </p>
         </div>
 
@@ -122,6 +199,16 @@ export default function UsersPage() {
             />
           </div>
 
+          <button
+            type="button"
+            className={styles.filterBtn}
+            onClick={() => setFiltersOpen(true)}
+          >
+            <SlidersHorizontal size={15} />
+            Filtros y orden
+            {activeFilterCount > 0 && <span className={styles.filterCount}>{activeFilterCount}</span>}
+          </button>
+
           <Link to="/gestion/usuarios/nuevo" className={styles.btnPrimary}>
             <Plus size={16} />
             Nuevo Usuario
@@ -129,12 +216,98 @@ export default function UsersPage() {
         </div>
       </div>
 
+      {/* Filtros y orden (drawer) */}
+      <Drawer open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filtros y orden">
+        <div className={styles.drawerFilters}>
+          <div className={styles.drawerField}>
+            <label>Área</label>
+            <Combobox
+              placeholder="Todas las áreas"
+              value={filterArea}
+              onChange={(v) => patchParams({ area: v || null })}
+              options={areaOptions}
+              emptyText="Sin áreas"
+            />
+          </div>
+
+          <div className={styles.drawerField}>
+            <label>Cargo</label>
+            <Select
+              placeholder="Todos los cargos"
+              value={filterCargo}
+              onChange={(e) => patchParams({ cargo: e.target.value || null })}
+              options={Object.entries(POSITION_LABEL).map(([value, label]) => ({ value, label }))}
+            />
+          </div>
+
+          <div className={styles.drawerField}>
+            <label>Rol</label>
+            <Select
+              placeholder="Todos los roles"
+              value={filterRole}
+              onChange={(e) => patchParams({ role: e.target.value || null })}
+              options={roleOptions}
+            />
+          </div>
+
+          <div className={styles.drawerField}>
+            <label>Estado</label>
+            <Select
+              placeholder="Todos los estados"
+              value={filterEstado}
+              onChange={(e) => patchParams({ estado: e.target.value || null })}
+              options={[
+                { value: 'activo', label: 'Activo' },
+                { value: 'inactivo', label: 'Inactivo' },
+              ]}
+            />
+          </div>
+
+          <div className={styles.drawerField}>
+            <label>Ordenar por nombre</label>
+            <Select
+              value={sortDir}
+              onChange={(e) => patchParams({ sort: e.target.value })}
+              options={[
+                { value: 'asc', label: 'A → Z (ascendente)' },
+                { value: 'desc', label: 'Z → A (descendente)' },
+              ]}
+            />
+          </div>
+
+          <div className={styles.drawerActions}>
+            {hasFilters && (
+              <button type="button" className={styles.clearFilters} onClick={clearFilters}>
+                Limpiar filtros
+              </button>
+            )}
+            <button
+              type="button"
+              className={styles.btnPrimary}
+              onClick={() => setFiltersOpen(false)}
+            >
+              Ver resultados
+            </button>
+          </div>
+        </div>
+      </Drawer>
+
       {/* Table */}
       <div className={styles.tableWrapper}>
         <table className={styles.table}>
           <thead>
             <tr>
-              <th>Usuario</th>
+              <th>
+                <button
+                  type="button"
+                  className={styles.sortHeader}
+                  onClick={() => patchParams({ sort: sortDir === 'asc' ? 'desc' : 'asc' })}
+                  title="Ordenar alfabéticamente"
+                >
+                  Usuario
+                  {sortDir === 'asc' ? <ArrowUp size={13} /> : <ArrowDown size={13} />}
+                </button>
+              </th>
               <th>DNI</th>
               <th>Área</th>
               <th>Cargo</th>
@@ -184,8 +357,8 @@ export default function UsersPage() {
                   </td>
 
                   <td>
-                    <span className={`${styles.badge} ${ROLE_BADGE[user.role]}`}>
-                      {ROLE_LABEL[user.role]}
+                    <span className={`${styles.badge} ${ROLE_BADGE[user.role] ?? styles.badgeStaff}`}>
+                      {ROLE_LABEL[user.role] ?? user.role}
                     </span>
                   </td>
 
@@ -242,6 +415,10 @@ export default function UsersPage() {
           </tbody>
         </table>
       </div>
+
+      {!isLoading && meta && total > 0 && (
+        <Pagination meta={meta} onPageChange={(p) => patchParams({ page: p <= 1 ? null : p }, false)} />
+      )}
     </div>
   )
 }

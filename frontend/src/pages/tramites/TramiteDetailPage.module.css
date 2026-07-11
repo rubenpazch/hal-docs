@@ -298,6 +298,21 @@
   margin: 0;
 }
 
+.attachmentGroupLabel {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #9ca3af;
+  margin: 0 0 8px;
+}
+
+.attachmentGroupLabel:not(:first-of-type) {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed #e5e7eb;
+}
+
 .attachmentList {
   list-style: none;
   margin: 0;

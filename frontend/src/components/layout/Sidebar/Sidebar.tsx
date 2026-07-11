@@ -112,6 +112,20 @@ const menuItems: MenuItem[] = [
     section: 'Mi Bandeja',
   },
   {
+    label: 'Mi Bandeja',
+    icon: <Inbox size={18} />,
+    to: '/bandeja/mi-bandeja',
+    pageKey: 'mis_derivados',
+    section: 'Mi Bandeja',
+  },
+  {
+    label: 'Encargaturas',
+    icon: <Inbox size={18} />,
+    to: '/bandeja/encargaturas',
+    pageKey: 'mis_derivados',
+    section: 'Mi Bandeja',
+  },
+  {
     label: 'Mesa Virtual',
     icon: <Inbox size={18} />,
     pageKey: 'mesa_virtual_admin',
@@ -123,9 +137,14 @@ const menuItems: MenuItem[] = [
   {
     label: 'Accesos y Permisos',
     icon: <KeyRound size={18} />,
-    to: '/admin/accesos',
     pageKey: 'accesos',
     section: 'Administración',
+    children: [
+      { label: 'Gestión', to: '/admin/accesos' },
+      { label: 'Cómo funciona', to: '/admin/accesos/como-funciona' },
+      { label: 'Acciones de trámite', to: '/admin/accesos/acciones' },
+      { label: 'Ejemplos', to: '/admin/accesos/ejemplos' },
+    ],
   },
   {
     label: 'Reportes',

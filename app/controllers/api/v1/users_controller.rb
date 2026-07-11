@@ -5,12 +5,50 @@ module Api
 
       def index
         authorize User
-        @users = User.kept.includes(:area, area_memberships: :area)
-        @users = @users.ransack(params[:q]).result if params[:q]
+        scope =
+          case params[:estado]
+          when "activo"   then User.kept
+          when "inactivo" then User.discarded
+          else                 User.all
+          end
+
+        scope = scope.includes(:area, area_memberships: :area)
+        scope = scope.ransack(params[:q]).result if params[:q]
+        scope = scope.where(role: params[:role])       if params[:role].present?
+        scope = scope.where(area_id: params[:area_id]) if params[:area_id].present?
+
+        if params[:cargo].present? && AreaMembership.position_roles.key?(params[:cargo])
+          scope = scope.where(
+            "EXISTS (SELECT 1 FROM area_memberships am WHERE am.user_id = users.id " \
+            "AND am.is_active = TRUE AND am.position_role = ? AND am.area_id = users.area_id)",
+            AreaMembership.position_roles[params[:cargo]]
+          )
+        end
+
+        dir   = params[:sort_dir] == "desc" ? :desc : :asc
+        scope = scope.order(nombre: dir, apellido: dir)
+
+        @pagy, @users = pagy(scope, limit: (params[:per_page] || 15))
       end
 
       def show
         authorize @user
+      end
+
+      # GET /api/v1/users/colleagues
+      # Active users in an area (for the encargatura picker and to pick a
+      # document recipient). Defaults to the current user's area; pass
+      # ?area_id=X to list the members of any area.
+      def colleagues
+        authorize User
+        area_id = params[:area_id].presence || current_user.area_id
+        users = User.kept
+                    .where(area_id: area_id)
+                    .where.not(id: current_user.id)
+                    .order(:nombre, :apellido)
+        render json: {
+          users: users.map { |u| { id: u.id, full_name: u.full_name, dni: u.dni, cargo: u.cargo } }
+        }
       end
 
       def create

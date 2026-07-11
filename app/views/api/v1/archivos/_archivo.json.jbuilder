@@ -19,6 +19,7 @@ if archivo.file.attached?
     json.content_type archivo.file.content_type
     json.byte_size    archivo.file.byte_size
     json.url          archivo.file_url
+    json.view_url     archivo.file_view_url
   end
 else
   json.file nil

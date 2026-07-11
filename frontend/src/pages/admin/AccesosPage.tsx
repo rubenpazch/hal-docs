@@ -1,11 +1,13 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Search, ShieldCheck, Users, ChevronDown, ChevronRight, Plus, Trash2, Check, LayoutGrid, X, Pencil } from 'lucide-react'
+import { Search, ShieldCheck, Users, ChevronDown, ChevronRight, Plus, Trash2, Check, LayoutGrid, X, Pencil, ListChecks, Lock } from 'lucide-react'
 import { toast } from 'sonner'
 import api from '@/lib/api'
+import Pagination from '@/components/Pagination/Pagination'
 import type { Area } from '@/types/area'
 import type { SystemRole, PermissionsMatrix } from '@/types/role'
+import type { PaginationMeta } from '@/types/document'
 import styles from './AccesosPage.module.css'
 
 // ── Types ──────────────────────────────────────────────────────────────
@@ -63,17 +65,28 @@ function RolesTab() {
   const [search, setSearch] = useState('')
   const [filterRole, setFilterRole] = useState<Role | ''>('')
   const [pendingRoles, setPendingRoles] = useState<Record<number, Role>>({})
+  const [page, setPage] = useState(1)
+  const perPage = 15
   const qc = useQueryClient()
   const { roles: systemRoles, label, color, bg } = useSystemRoles()
-  const { data: users = [], isLoading } = useQuery({
-    queryKey: ['users', search],
+
+  // Búsqueda con debounce
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 350)
+    return () => clearTimeout(t)
+  }, [search])
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['users', debouncedSearch, filterRole, page],
     queryFn: async () => {
-      const params = search
-        ? { q: { nombre_or_apellido_or_email_cont: search } }
-        : {}
-      const res = await api.get<{ users: ApiUser[] }>('/users', { params })
-      return res.data.users
+      const params: Record<string, unknown> = { page, per_page: perPage }
+      if (debouncedSearch) params.q = { nombre_or_apellido_or_email_cont: debouncedSearch }
+      if (filterRole) params.role = filterRole
+      const res = await api.get<{ users: ApiUser[]; meta: PaginationMeta }>('/users', { params })
+      return res.data
     },
+    placeholderData: (prev) => prev,
   })
 
   const updateRole = useMutation({
@@ -87,8 +100,13 @@ function RolesTab() {
     onError: () => toast.error('No se pudo actualizar el rol'),
   })
 
-  const filtered = users.filter((u) => !filterRole || u.role === filterRole)
+  const pageUsers = data?.users ?? []
+  const meta = data?.meta
 
+  // Volver a la primera página al cambiar búsqueda / filtro
+  useEffect(() => {
+    setPage(1)
+  }, [debouncedSearch, filterRole])
   return (
     <div>
       <div className={styles.toolbarRow}>
@@ -134,7 +152,7 @@ function RolesTab() {
                     ))}
                   </tr>
                 ))
-              : filtered.map((user) => {
+              : pageUsers.map((user) => {
                   const currentRole = pendingRoles[user.id] ?? user.role
                   const isDirty = pendingRoles[user.id] !== undefined
 
@@ -191,10 +209,12 @@ function RolesTab() {
                 })}
           </tbody>
         </table>
-        {!isLoading && filtered.length === 0 && (
+        {!isLoading && pageUsers.length === 0 && (
           <div className={styles.empty}>No hay usuarios que coincidan</div>
         )}
       </div>
+
+      {!isLoading && meta && meta.total > 0 && <Pagination meta={meta} onPageChange={setPage} />}
     </div>
   )
 }
@@ -213,7 +233,7 @@ function MembresíasTab() {
     queryKey: ['areas'],
     queryFn: async () => {
       const res = await api.get<{ areas: Area[] }>('/areas')
-      return res.data.areas
+      return res.data
     },
   })
 
@@ -275,15 +295,46 @@ function MembresíasTab() {
     onError: () => toast.error('No se pudo remover el miembro'),
   })
 
-  // Flat list of all areas for sidebar
-  function flatAreas(areas: Area[], depth = 0): (Area & { depth: number })[] {
-    return (areas ?? []).flatMap((a) => [
-      { ...a, depth },
-      ...(a.children ? flatAreas(a.children, depth + 1) : []),
-    ])
+  // Construye el árbol jerárquico a partir de la lista plana (la API devuelve
+  // TODAS las áreas en un solo nivel, cada una con su parent_id). Se anida por
+  // parent_id para evitar duplicar las subáreas y se calcula el conteo total de
+  // usuarios por subárbol (el nodo raíz muestra el total; cada subárea, el suyo).
+  type AreaNode = Area & { depth: number; totalCount: number; hasChildren: boolean }
+
+  function buildAreaTree(areas: Area[]): AreaNode[] {
+    const ids = new Set(areas.map((a) => a.id))
+    const byParent = new Map<number | null, Area[]>()
+    for (const a of areas) {
+      const key = a.parent_id != null && ids.has(a.parent_id) ? a.parent_id : null
+      const list = byParent.get(key) ?? []
+      list.push(a)
+      byParent.set(key, list)
+    }
+
+    const subtreeTotal = (a: Area): number =>
+      (a.members_count ?? 0) +
+      (byParent.get(a.id) ?? []).reduce((sum, child) => sum + subtreeTotal(child), 0)
+
+    const result: AreaNode[] = []
+    const walk = (parentId: number | null, depth: number) => {
+      const siblings = [...(byParent.get(parentId) ?? [])].sort((a, b) =>
+        a.name.localeCompare(b.name, 'es'),
+      )
+      for (const a of siblings) {
+        result.push({
+          ...a,
+          depth,
+          totalCount: subtreeTotal(a),
+          hasChildren: (byParent.get(a.id) ?? []).length > 0,
+        })
+        walk(a.id, depth + 1)
+      }
+    }
+    walk(null, 0)
+    return result
   }
 
-  const flat = flatAreas(areasData ?? [])
+  const flat = buildAreaTree(areasData?.areas ?? [])
   const existingUserIds = new Set((membersData ?? []).map((m) => m.user.id))
   const availableUsers = allUsers.filter(
     (u) =>
@@ -306,13 +357,13 @@ function MembresíasTab() {
             style={{ paddingLeft: `${0.75 + area.depth * 1}rem` }}
             onClick={() => setSelectedArea(area)}
           >
-            {area.depth > 0 ? (
-              <ChevronRight size={12} className={styles.areaDepthIcon} />
-            ) : (
+            {area.hasChildren ? (
               <ChevronDown size={12} className={styles.areaDepthIcon} />
+            ) : (
+              <ChevronRight size={12} className={styles.areaDepthIcon} />
             )}
             <span className={styles.areaName}>{area.name}</span>
-            <span className={styles.areaMembersCount}>{area.members_count}</span>
+            <span className={styles.areaMembersCount}>{area.totalCount}</span>
           </button>
         ))}
       </div>
@@ -463,7 +514,7 @@ function MembresíasTab() {
 }
 
 // ── Main Page ──────────────────────────────────────────────────────────
-type TabId = 'gestion_roles' | 'roles' | 'membresias' | 'permisos'
+type TabId = 'gestion_roles' | 'roles' | 'membresias' | 'permisos' | 'acciones'
 
 // ── Tab 3: Menu Permissions Matrix ─────────────────────────────────────
 const PAGE_KEY_LABEL: Record<string, string> = {
@@ -911,6 +962,155 @@ function PermisosTab() {
   )
 }
 
+// ── Tab: Trámite Action Permissions (role/cargo × action matrix) ─────────
+interface ActionMeta { key: string; label: string; description?: string }
+interface ActionRoleMeta { name: string; display_name: string; color: string; bg_color: string; locked: boolean }
+interface ActionCargoMeta { key: string; label: string }
+interface ActionPermissionsResponse {
+  actions: ActionMeta[]
+  roles: ActionRoleMeta[]
+  cargos: ActionCargoMeta[]
+  matrix: { role: Record<string, Record<string, boolean>>; cargo: Record<string, Record<string, boolean>> }
+}
+type SubjectType = 'role' | 'cargo'
+
+function AccionesTab() {
+  const qc = useQueryClient()
+  // Overrides optimistas: { "role:admin": { recepcionar: true } }
+  const [optimistic, setOptimistic] = useState<Record<string, Record<string, boolean>>>({})
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['action-permissions'],
+    queryFn: async () => (await api.get<ActionPermissionsResponse>('/action_permissions')).data,
+  })
+
+  const toggleMutation = useMutation({
+    mutationFn: ({ subjectType, subjectKey, actionKey, newValue }:
+      { subjectType: SubjectType; subjectKey: string; actionKey: string; newValue: boolean }) =>
+      api.patch('/action_permissions/update_batch', {
+        permissions: { [subjectType]: { [subjectKey]: { [actionKey]: newValue } } },
+      }),
+    onSuccess: (_, { subjectType, subjectKey, actionKey }) => {
+      const cell = `${subjectType}:${subjectKey}`
+      setOptimistic((prev) => {
+        const next = { ...prev }
+        if (next[cell]) {
+          const row = { ...next[cell] }
+          delete row[actionKey]
+          if (Object.keys(row).length === 0) delete next[cell]
+          else next[cell] = row
+        }
+        return next
+      })
+      qc.invalidateQueries({ queryKey: ['action-permissions'] })
+    },
+    onError: (_, { subjectType, subjectKey, actionKey, newValue }) => {
+      const cell = `${subjectType}:${subjectKey}`
+      setOptimistic((prev) => ({ ...prev, [cell]: { ...prev[cell], [actionKey]: !newValue } }))
+      toast.error('No se pudo actualizar el permiso')
+    },
+  })
+
+  const actions = data?.actions ?? []
+  const roles = data?.roles ?? []
+  const cargos = data?.cargos ?? []
+
+  const allowed = (subjectType: SubjectType, subjectKey: string, actionKey: string): boolean => {
+    const cell = `${subjectType}:${subjectKey}`
+    if (optimistic[cell] && actionKey in optimistic[cell]) return optimistic[cell][actionKey]
+    return data?.matrix?.[subjectType]?.[subjectKey]?.[actionKey] ?? false
+  }
+
+  const toggle = (subjectType: SubjectType, subjectKey: string, actionKey: string, locked: boolean) => {
+    if (locked) return
+    const newValue = !allowed(subjectType, subjectKey, actionKey)
+    const cell = `${subjectType}:${subjectKey}`
+    setOptimistic((prev) => ({ ...prev, [cell]: { ...prev[cell], [actionKey]: newValue } }))
+    toggleMutation.mutate({ subjectType, subjectKey, actionKey, newValue })
+  }
+
+  const renderRow = (subjectType: SubjectType, key: string, label: React.ReactNode, locked: boolean) => (
+    <tr key={`${subjectType}:${key}`} className={styles.matrixRow}>
+      <td className={styles.matrixPageName}>{label}</td>
+      {actions.map((a) => {
+        const on = locked || allowed(subjectType, key, a.key)
+        const isPending =
+          toggleMutation.isPending &&
+          toggleMutation.variables?.subjectType === subjectType &&
+          toggleMutation.variables?.subjectKey === key &&
+          toggleMutation.variables?.actionKey === a.key
+        return (
+          <td key={a.key} className={styles.matrixCell}>
+            <button
+              className={`${styles.toggleBtn} ${on ? styles.toggleOn : styles.toggleOff} ${isPending ? styles.togglePending : ''}`}
+              onClick={() => toggle(subjectType, key, a.key, locked)}
+              disabled={locked || isPending}
+              title={locked ? 'Siempre permitido' : on ? 'Permitido — clic para revocar' : 'Revocado — clic para permitir'}
+            >
+              <span className={styles.toggleThumb} />
+            </button>
+          </td>
+        )
+      })}
+    </tr>
+  )
+
+  return (
+    <div>
+      <div className={styles.permissionsHeader}>
+        <p className={styles.permissionsDesc}>
+          Define qué acciones de trámite puede realizar cada <strong>rol de sistema</strong> y cada
+          {' '}<strong>cargo de área</strong>. Un usuario puede ejecutar una acción si su rol la permite
+          {' '}<em>o</em> si su cargo en el área del trámite la permite. El estado del documento sigue
+          {' '}determinando <em>cuándo</em> aparece cada acción. Los cambios se guardan al instante.
+        </p>
+      </div>
+
+      {isLoading ? (
+        <div className={styles.permissionsLoading}>Cargando matriz de acciones...</div>
+      ) : (
+        <div className={styles.matrixWrapper}>
+          <table className={styles.matrixTable}>
+            <thead>
+              <tr>
+                <th className={styles.matrixPageCol}>Rol / Cargo</th>
+                {actions.map((a) => (
+                  <th key={a.key} className={styles.matrixRoleCol} title={a.description}>
+                    <span className={styles.matrixRoleLabel} style={{ background: '#eef2ff', color: '#4338ca' }}>
+                      {a.label}
+                    </span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              <tr className={styles.matrixSectionRow}>
+                <td colSpan={actions.length + 1} className={styles.matrixSectionLabel}>Roles del sistema</td>
+              </tr>
+              {roles.map((r) =>
+                renderRow(
+                  'role',
+                  r.name,
+                  <span className={styles.matrixRoleLabel} style={{ background: r.bg_color, color: r.color }}>
+                    {r.display_name}
+                    {r.locked && <Lock size={11} style={{ marginLeft: 4, verticalAlign: 'middle' }} />}
+                  </span>,
+                  r.locked,
+                ),
+              )}
+
+              <tr className={styles.matrixSectionRow}>
+                <td colSpan={actions.length + 1} className={styles.matrixSectionLabel}>Cargos de área</td>
+              </tr>
+              {cargos.map((c) => renderRow('cargo', c.key, c.label, false))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function AccesosPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const tab = (searchParams.get('tab') as TabId) ?? 'roles'
@@ -956,6 +1156,13 @@ export default function AccesosPage() {
           <LayoutGrid size={15} />
           Permisos de menú
         </button>
+        <button
+          className={`${styles.tab} ${tab === 'acciones' ? styles.tabActive : ''}`}
+          onClick={() => setTab('acciones')}
+        >
+          <ListChecks size={15} />
+          Acciones de trámite
+        </button>
       </div>
 
       <div className={styles.tabContent}>
@@ -963,6 +1170,7 @@ export default function AccesosPage() {
         {tab === 'roles' && <RolesTab />}
         {tab === 'membresias' && <MembresíasTab />}
         {tab === 'permisos' && <PermisosTab />}
+        {tab === 'acciones' && <AccionesTab />}
       </div>
     </div>
   )

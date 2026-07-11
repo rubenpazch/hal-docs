@@ -3,7 +3,7 @@ class DocumentSerializer < Blueprinter::Base
 
   fields :subject, :sender, :recipient, :priority, :status,
          :observations, :document_number, :received_at, :due_date,
-         :created_at, :updated_at,
+         :accepted_at, :created_at, :updated_at,
          :folio_count, :reference_number, :requires_response, :author_initials,
          :direction, :access_level, :outside_hours, :attachment_checksum
 

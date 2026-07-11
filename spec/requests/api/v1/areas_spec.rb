@@ -23,6 +23,47 @@ RSpec.describe "Api::V1::Areas", type: :request do
     end
   end
 
+  describe "GET /api/v1/areas (paginated tree mode)" do
+    let!(:root)  { create(:area, name: "Raíz") }
+    let!(:sub1)  { create(:area, name: "Sub Nivel 1", parent: root) }
+    let!(:sub2)  { create(:area, name: "Sub Nivel 2", parent: sub1) }
+    let!(:other) { create(:area, name: "Otra Raíz") }
+
+    it "returns only root areas at the top level with descendants nested (no duplicates)" do
+      get "/api/v1/areas", params: { page: 1, per_page: 20 }, headers: headers
+      expect(response).to have_http_status(:ok)
+      body = JSON.parse(response.body)
+
+      top_ids = body["areas"].map { |a| a["id"] }
+      expect(top_ids).to include(root.id, other.id)
+      expect(top_ids).not_to include(sub1.id, sub2.id)
+
+      root_node = body["areas"].find { |a| a["id"] == root.id }
+      level1 = root_node["children"].first
+      expect(level1["id"]).to eq(sub1.id)
+      level2 = level1["children"].first
+      expect(level2["id"]).to eq(sub2.id)
+    end
+
+    it "exposes pagination meta including total_areas" do
+      get "/api/v1/areas", params: { page: 1, per_page: 1 }, headers: headers
+      meta = JSON.parse(response.body)["meta"]
+      expect(meta["current_page"]).to eq(1)
+      expect(meta["per_page"]).to eq(1)
+      expect(meta["total"]).to eq(2)        # dos raíces
+      expect(meta["total_pages"]).to eq(2)
+      expect(meta["total_areas"]).to be >= 4
+    end
+
+    it "searches server-side returning a flat list of matches" do
+      get "/api/v1/areas", params: { page: 1, q: { name_or_description_cont: "Nivel 2" } }, headers: headers
+      body = JSON.parse(response.body)
+      names = body["areas"].map { |a| a["name"] }
+      expect(names).to eq([ "Sub Nivel 2" ])
+      expect(body["areas"].first["children"]).to eq([])
+    end
+  end
+
   describe "GET /api/v1/areas/:id" do
     let!(:area) { create(:area) }
 
